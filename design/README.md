@@ -1,0 +1,31 @@
+# Design reference: campus music app
+
+These HTML files are **visual references**, not code to ship. Open any file in a browser to see the screen (each is 390 px wide, a phone viewport). Rebuild every screen as React components using the tokens in `tokens.css`. Do not copy the inline styles.
+
+## Rules
+- Light theme is the default. Dark mode is chosen in Settings (Light / Dark / System). Use semantic tokens everywhere, never raw hex values in components.
+- **Accent fill vs accent text are different tokens.** Gold (`--accent-fill`) is only a background on light surfaces, always with `--on-accent` text. In light mode, accent text and icons use `--accent-text` (blue), because gold text on white is unreadable. In dark mode both are gold.
+- Font: Plus Jakarta Sans (400, 500, 700, 800).
+- Minimum touch target 44 px. Chips 40 px high. Primary buttons 48 to 56 px high.
+- The "OAU" label is plain text in a gold pill. Do not use any official OAU logo or crest.
+- Cover art and profile photos in the references are placeholders. Show the person's initial when there is no photo.
+
+## Screens (light and dark of each)
+| File | Purpose |
+|---|---|
+| signup-*.html | Invite code plus email, magic-link sign-in, no password |
+| feed-*.html | Campus feed: genre chips, new drop, track list, docked mini-player, bottom nav |
+| now-playing-*.html | Full-screen player: seek bar, prev / play / next, follow, save, share, queue |
+| chart-*.html | Weekly OAU chart with rank movement |
+| matches-*.html | Weekly matches with a one-line reason; states: new, request sent, both agreed (reveal WhatsApp) |
+| profile-*.html | Taste profile: 3 pinned songs, genres, intents, photo visibility, privacy note |
+| artist-upload-*.html | Upload audio (max 10 MB), cover art, title, genre, ownership confirmation |
+| report-block-*.html | Bottom sheet: block, or report with a reason |
+| settings-*.html | Appearance toggle, privacy rows, terms, sign out |
+
+## Behavior notes
+- Matches: "Say hi" sends a request. The other person must accept before any WhatsApp or Instagram handle is revealed.
+- The "Open to something more" intent is visible to a person only when they chose it too.
+- Photo visibility: default "Matches only", optional "Everyone on campus".
+- Mini-player persists across Feed, Chart, Matches and Profile.
+- Audio: artists upload their own tracks, compressed for playback. Max 5 tracks per artist.

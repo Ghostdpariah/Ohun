@@ -1,0 +1,44 @@
+/* Design tokens for the campus music app (working name: Ohun).
+   Light is the default theme. Dark is applied with [data-theme="dark"] on <html>.
+   "System" in Settings should follow prefers-color-scheme. */
+:root, [data-theme="light"] {
+  --bg: #FFFFFF;
+  --text: #0B1630;
+  --muted: #566283;
+  --surface-1: #EEF2FB;   /* cards, rows */
+  --surface-2: #E6ECF8;   /* chips, secondary buttons, inputs' icon buttons */
+  --surface-3: #DCE5F5;   /* docked mini-player, elevated */
+  --border: #DDE3F0;
+  --track: #D5DCEC;       /* progress bar track */
+  --accent-fill: #F5B82E; /* buttons, selected chips, progress fill, badges (background use only in light) */
+  --on-accent: #0B1630;   /* text/icons placed on accent-fill */
+  --accent-text: #1F3A8A; /* links, active nav, "See all", small accent text and icons */
+  --saved: #B7791F;       /* filled heart / saved state */
+  --danger: #C43D2B;
+  --overlay: rgba(11, 22, 49, 0.6);
+}
+[data-theme="dark"] {
+  --bg: #0B1630;
+  --text: #F4F6FB;
+  --muted: #AEB9D3;
+  --surface-1: #14224A;
+  --surface-2: #1B2B57;
+  --surface-3: #22346A;
+  --border: #2A3C70;
+  --track: #33457A;
+  --accent-fill: #F5B82E;
+  --on-accent: #0B1630;
+  --accent-text: #F5B82E; /* gold works as text on navy */
+  --saved: #F5B82E;
+  --danger: #FF8A7A;
+  --overlay: rgba(11, 22, 49, 0.6);
+}
+:root {
+  /* Cover-art placeholder palette (same in both themes) */
+  --cover-blue: #5B6CFF; --cover-coral: #FF6B4A; --cover-amber: #FFC247; --cover-teal: #2EC4A6; --cover-violet: #9B6BFF;
+  /* Type: Plus Jakarta Sans 400 / 500 / 700 / 800 */
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Shape and size */
+  --radius-card: 20px; --radius-input: 16px; --radius-chip: 20px; --radius-button: 28px;
+  --h-chip: 40px; --h-button: 48px; --h-button-lg: 56px; --h-input: 56px; --h-nav: 76px; --touch-min: 44px;
+}
