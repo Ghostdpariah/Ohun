@@ -36,6 +36,8 @@
 :root {
   /* Cover-art placeholder palette (same in both themes) */
   --cover-blue: #5B6CFF; --cover-coral: #FF6B4A; --cover-amber: #FFC247; --cover-teal: #2EC4A6; --cover-violet: #9B6BFF;
+  --cover-motif: #FFFFFF; /* the white shape printed on every cover tile */
+  --accent-soft: #FFE7A8; /* decorative tint inside the gold "New drop" card (same in both themes) */
   /* Type: Plus Jakarta Sans 400 / 500 / 700 / 800 */
   --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   /* Shape and size */

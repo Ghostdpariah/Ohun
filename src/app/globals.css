@@ -51,8 +51,8 @@
   --cover-amber: #ffc247;
   --cover-teal: #2ec4a6;
   --cover-violet: #9b6bff;
-  --cover-motif: #ffffff; /* the white shape printed on every cover */
-  --accent-soft: #ffe7a8; /* decorative tint inside the "New drop" card */
+  --cover-motif: #ffffff; /* the white shape printed on every cover tile */
+  --accent-soft: #ffe7a8; /* decorative tint inside the gold "New drop" card */
   /* Shape and size */
   --radius-card: 20px;
   --radius-input: 16px;
