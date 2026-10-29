@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { signOut } from "@/app/settings/actions";
 
 type Row = { label: string; value?: string };
 
@@ -60,13 +61,15 @@ export default function SettingsPage() {
         <SettingsRow key={row.label} {...row} />
       ))}
 
-      {/* Sign out is wired to Supabase auth in M1. */}
-      <button
-        type="button"
-        className="mt-2 h-14 text-left text-[15px] font-extrabold text-danger"
-      >
-        Sign out
-      </button>
+      {/* Sign out clears the Supabase session cookie and returns to /signup. */}
+      <form action={signOut}>
+        <button
+          type="submit"
+          className="mt-2 h-14 text-left text-[15px] font-extrabold text-danger"
+        >
+          Sign out
+        </button>
+      </form>
     </div>
   );
 }

@@ -1,0 +1,73 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { updateSession } from "@/lib/supabase/middleware";
+
+/** Routes that must stay reachable without a session. */
+const PUBLIC_PREFIXES = ["/signup", "/auth"];
+
+function isPublic(pathname: string): boolean {
+  return PUBLIC_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+export async function middleware(request: NextRequest) {
+  const { response, configured, user, supabase } = await updateSession(request);
+
+  // Without Supabase credentials the app still has to render (design review,
+  // local UI work), so routing guards are skipped rather than 500-ing.
+  if (!configured) return response;
+
+  const { pathname } = request.nextUrl;
+
+  if (isPublic(pathname)) return response;
+
+  if (!user) {
+    return redirectTo(request, response, "/signup", pathname);
+  }
+
+  // Signed in but no profile row means the invite was never redeemed.
+  // One primary-key lookup; the cookie-based shortcut is noted in the README.
+  const { data: profile } = await supabase!
+    .from("profiles")
+    .select("id")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (!profile) {
+    return redirectTo(request, response, "/signup", pathname, "invite_required");
+  }
+
+  return response;
+}
+
+function redirectTo(
+  request: NextRequest,
+  response: NextResponse,
+  pathname: string,
+  from: string,
+  error?: string,
+) {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = "";
+
+  if (error) {
+    url.searchParams.set("error", error);
+  } else if (from !== "/" && from !== pathname) {
+    url.searchParams.set("next", `${from}${request.nextUrl.search}`);
+  }
+
+  const redirect = NextResponse.redirect(url);
+
+  // Keep any refreshed auth cookies on the redirect.
+  response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+
+  return redirect;
+}
+
+export const config = {
+  matcher: [
+    // Everything except Next internals and static files.
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|woff|woff2)$).*)",
+  ],
+};

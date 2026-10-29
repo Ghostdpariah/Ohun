@@ -86,6 +86,28 @@
   --color-danger: var(--danger);
   --color-overlay: var(--overlay);
 
+  /* shadcn/ui's semantic names, mapped onto the tokens above so components
+     never introduce a second palette.
+     Deliberately absent: --color-muted. shadcn treats `muted` as a surface,
+     but --muted here is the muted *text* colour (as in design/tokens.css), so
+     `text-muted` already means the right thing. shadcn components that want a
+     muted surface use bg-surface-2 instead. */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--surface-1);
+  --color-card-foreground: var(--text);
+  --color-primary: var(--accent-fill);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--text);
+  --color-accent: var(--surface-2);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--cover-motif);
+  --color-input: var(--border);
+  --color-ring: var(--accent-text);
+  --color-muted-foreground: var(--muted);
+
   --radius-card: 20px;
   --radius-input: 16px;
   --radius-chip: 20px;
