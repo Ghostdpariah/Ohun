@@ -10,7 +10,11 @@ function isPublic(pathname: string): boolean {
   );
 }
 
-export async function middleware(request: NextRequest) {
+/**
+ * Route guards. Next 16 renamed the `middleware` file convention to `proxy`:
+ * same behaviour, clearer name (it is a network boundary in front of the app).
+ */
+export async function proxy(request: NextRequest) {
   const { response, configured, user, supabase } = await updateSession(request);
 
   // Without Supabase credentials the app still has to render (design review,

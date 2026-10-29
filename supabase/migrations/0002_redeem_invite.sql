@@ -3,18 +3,24 @@
 -- Both functions are SECURITY DEFINER so the client never needs a
 -- service_role key and never touches the invites table directly. They are the
 -- only supported way to read a code's state or consume one.
+--
+-- Both pin `search_path = ''` and qualify every name, so a malicious object in
+-- a writable schema cannot hijack the call.
 
 -- ---------------------------------------------------------------------------
 -- Pre-flight check used by the signup server action, before the magic link is
--- sent. Returns a boolean only: it never reveals who owns a code or when it
--- was used. Callers rate-limit this; it is otherwise an enumeration oracle.
+-- sent.
+--
+-- Returns a boolean and nothing else: "unknown code" and "already used" are
+-- deliberately indistinguishable here, so the pre-check cannot be used to tell
+-- a live code from a spent one. Callers rate-limit it anyway.
 -- ---------------------------------------------------------------------------
 create or replace function public.invite_is_redeemable(p_code text)
 returns boolean
 language sql
-security definer
-set search_path = public
 stable
+security definer
+set search_path = ''
 as $$
   select exists (
     select 1
@@ -41,13 +47,14 @@ grant execute on function public.invite_is_redeemable(text) to anon, authenticat
 -- `used_by is null` against the committed version, matches nothing, and gets
 -- zero rows. Exactly one caller can ever claim a given code.
 --
--- The rest of the function runs only for the caller that won the claim.
+-- A caller who already has a profile gets `already_member` and the whole
+-- transaction rolls back — including the claim. Nothing is released by hand.
 -- ---------------------------------------------------------------------------
 create or replace function public.redeem_invite(p_code text)
 returns public.profiles
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -60,10 +67,10 @@ begin
     raise exception 'not_authenticated' using errcode = '28000';
   end if;
 
-  -- Already onboarded: return the existing profile without burning a code.
+  -- Already a member: refuse, and let the caller's transaction roll back.
   select * into v_profile from public.profiles where id = v_uid;
   if found then
-    return v_profile;
+    raise exception 'already_member' using errcode = 'P0004';
   end if;
 
   -- ---- the claim -----------------------------------------------------------
@@ -80,14 +87,6 @@ begin
 
     if not found then
       raise exception 'invite_not_found' using errcode = 'P0002';
-    end if;
-
-    -- Same person retrying (double submit, two tabs, link opened twice).
-    if v_invite.used_by = v_uid then
-      select * into v_profile from public.profiles where id = v_uid;
-      if found then
-        return v_profile;
-      end if;
     end if;
 
     raise exception 'invite_already_used' using errcode = 'P0003';
@@ -121,16 +120,10 @@ begin
   returning * into v_profile;
 
   if v_profile.id is null then
-    -- The same person redeemed two different codes at once and the other call
-    -- created the profile first. Hand this code back rather than burning it.
-    update public.invites
-       set used_by = null,
-           used_at = null
-     where id = v_invite.id
-       and used_by = v_uid;
-
-    select * into v_profile from public.profiles where id = v_uid;
-    return v_profile;
+    -- Another call for this same user created the profile first. Raise rather
+    -- than release the claim by hand: the transaction rollback gives the code
+    -- back and keeps the function single-minded.
+    raise exception 'already_member' using errcode = 'P0004';
   end if;
 
   -- Three fresh member codes (is_bootstrap stays false).

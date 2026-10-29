@@ -33,3 +33,28 @@ export function siteUrl(fallbackOrigin?: string): string {
     "http://localhost:3000"
   ).replace(/\/$/, "");
 }
+
+/**
+ * Server-only pepper for rate-limit pseudonymisation.
+ *
+ * Deliberately NOT prefixed NEXT_PUBLIC_: this value must never be inlined
+ * into a browser bundle. It stays on the server and is used as the HMAC key
+ * for IP and email digests, so a database dump alone cannot be reversed by
+ * hashing candidate addresses.
+ */
+export function isRateLimitConfigured(): boolean {
+  return Boolean(process.env.RATE_LIMIT_PEPPER);
+}
+
+export function rateLimitPepper(): string {
+  const pepper = process.env.RATE_LIMIT_PEPPER;
+
+  if (!pepper) {
+    throw new Error(
+      "RATE_LIMIT_PEPPER is not set. Add it to .env.local (server-side only, " +
+        "never NEXT_PUBLIC_) — see .env.example.",
+    );
+  }
+
+  return pepper;
+}

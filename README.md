@@ -48,16 +48,23 @@ before the first code. Once you have an account, promote yourself and take
 ownership — in the SQL editor, by hand:
 
 ```sql
-update public.profiles set is_admin = true where id = auth.uid();
+update public.profiles
+set is_admin = true
+where id = (select id from auth.users where email = 'YOUR-EMAIL');
 
 update public.invites
 set created_by = (select id from public.profiles where is_admin limit 1)
 where is_bootstrap and created_by is null;
 ```
 
-Nothing in the app promotes the first user automatically, and the app cannot
-create bootstrap codes at all: it has no INSERT policy on `invites`, and
-`generate_invite_code()` is revoked from `anon` and `authenticated`.
+`auth.uid()` is **null** in the SQL editor — there is no request JWT — so the
+lookup has to go through `auth.users.email`. Nothing in the app promotes the
+first user automatically, and `is_admin` has no column privilege for
+`authenticated`, so a user cannot promote themselves either.
+
+The app cannot create bootstrap codes at all: it has no INSERT policy on
+`invites`, and `generate_invite_code()` is revoked from `anon` and
+`authenticated`.
 
 ## How sign-up works
 
@@ -71,7 +78,9 @@ create bootstrap codes at all: it has no INSERT policy on `invites`, and
    claims the code with a single atomic statement —
    `update … set used_by = auth.uid() where code = … and used_by is null
    returning …` — then creates the profile and issues three new codes. There is
-   no read-then-write window, so two simultaneous callers cannot both win.
+   no read-then-write window, so two simultaneous callers cannot both win. A
+   caller who already has a profile gets `already_member` and the whole
+   transaction rolls back, claim included — nothing is released by hand.
 4. If redemption fails the session is signed out and the person lands back on
    `/signup` with a message they can act on.
 5. `src/middleware.ts` sends signed-out visitors to `/signup` (preserving
@@ -84,33 +93,40 @@ create bootstrap codes at all: it has no INSERT policy on `invites`, and
 | per IP (`x-forwarded-for`, first entry) | 10 attempts | 1 hour |
 | per email | 5 attempts | 1 hour |
 
-`check_rate_limit(bucket, key, limit, seconds)` is the single entry point. It
-stores only `sha256(lower(trim(key)))` — never the IP or the email — and the
-table has RLS on with no policies plus all privileges revoked from `anon` and
-`authenticated`, so nothing in the browser can read or reset it. Old windows
-for the calling key are pruned on each call; `cleanup_rate_limit_rows()` sweeps
-the whole table and is revoked from the app (run it in the SQL editor or
-schedule it with pg_cron).
+The server computes `hmac_sha256(RATE_LIMIT_PEPPER, ip_or_email)` and sends
+only that digest to `check_rate_limit(bucket, key_hash, limit, seconds)`. The
+plain IP and email never reach the database.
+
+This is **pseudonymisation**, not encryption. The digest is stable, so repeat
+attempts still land in the same bucket, but it cannot be reversed by hashing
+candidate addresses unless the attacker also has the pepper — which lives only
+in the server environment. Changing `RATE_LIMIT_PEPPER` resets every counter.
+
+The table has RLS on with no policies and all privileges revoked from `anon`
+and `authenticated`, so nothing in the browser can read or reset it. Old
+windows for the calling key are pruned on each call;
+`cleanup_rate_limit_rows()` sweeps the whole table and is revoked from the app
+(run it in the SQL editor or schedule it with pg_cron).
 
 Counters live in Postgres because the app runs on serverless instances, where
 an in-memory map resets on deploy and is not shared between instances.
 
 ## Tests
 
-Both files are pgTAP and live in `supabase/tests/`. The core suite is written
-to be pasted into the SQL editor between `begin;` and `rollback;` — it contains
-no transaction control of its own.
+All three files are pgTAP and live in `supabase/tests/`. They contain no
+transaction control of their own, so they compose with your wrapper:
 
 ```sql
 begin;
--- paste supabase/tests/01_redeem_invite_test.sql
+-- paste a test file
 rollback;
 ```
 
 | File | Covers | How to run |
 |---|---|---|
-| `01_redeem_invite_test.sql` | valid code, issued codes are not bootstrap, no admin auto-promotion, second claim matches zero rows, idempotent retry, already-used, unknown code | SQL editor inside `begin; … rollback;` |
-| `02_redeem_invite_race_test.sql` | two sessions racing one code: exactly one wins | **Not** in the SQL editor — it needs `dblink` and committed fixtures. Use `supabase test db` (Docker) or `psql`. |
+| `01_redeem_invite_test.sql` | valid code, `OHUN-XXXX-XXXX-XXXX` format, issued codes are not bootstrap, no admin auto-promotion, second claim matches zero rows, `already_member` on retry, already-used, unknown code | SQL editor inside `begin; … rollback;` |
+| `02_redeem_invite_race_test.sql` | two sessions racing one code: exactly one wins | **Not** in the SQL editor — needs `dblink` and committed fixtures. Use `supabase test db` (Docker) or `psql`. |
+| `03_rls_and_grants_test.sql` | anon cannot read invites/profiles/attempts; anon and authenticated cannot call `generate_invite_code` or `cleanup_rate_limit_rows`; a user cannot set `is_admin`; a user cannot read another user's invites; `is_member()` | SQL editor inside `begin; … rollback;` — **must** be transactional, it uses `set local role` |
 
 **Race check by hand**, if you would rather not use dblink. Two terminals, same
 instant:
@@ -128,6 +144,7 @@ wait
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | `.env.local`, inlined into the bundle | public |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `.env.local`, inlined into the bundle | public — protected by RLS |
+| `RATE_LIMIT_PEPPER` | `.env.local`, server only | server process only — never in a bundle, never in the database |
 | `SUPABASE_SERVICE_ROLE_KEY` | **not used anywhere** | nobody |
 
 There is no service_role key in this app. Everything privileged is a
@@ -152,9 +169,6 @@ Still stubbed, by design:
 | Audio, save, play counts, search | M3 |
 | Photo visibility, blocked people, terms screens | M2, M5 |
 
-`middleware.ts` triggers a Next 16 deprecation warning (the convention is now
-`proxy.ts`). It still runs; renaming is a mechanical follow-up.
-
 ## Structure
 
 ```
@@ -163,12 +177,28 @@ src/app/settings/         Settings, outside the shell (no nav)
 src/app/signup/           signup page and its server action
 src/app/auth/callback/    magic-link exchange + invite redemption
 src/components/ui/        shadcn/ui primitives mapped to our tokens
-src/lib/supabase/         browser, server and middleware clients
+src/lib/supabase/         browser, server and session-refresh clients
+src/lib/rate-limit.ts     HMAC pseudonymisation of IP and email
 src/lib/auth-messages.ts  shared copy for signup errors
-src/middleware.ts         route guards
+src/proxy.ts              route guards (Next 16 renamed middleware -> proxy)
 supabase/migrations/      schema, RLS, functions
 supabase/tests/           pgTAP suites
 ```
+
+## Database conventions
+
+- **Every policy on a table other than `profiles` starts with
+  `public.is_member()`.** It is `SECURITY DEFINER` precisely so it can read
+  `profiles` without recursing through that table's own policy.
+- Every `SECURITY DEFINER` function pins `search_path = ''`, fully qualifies
+  every object it touches, and carries `revoke all … from public` plus targeted
+  grants. Current set: `is_member`, `generate_invite_code`,
+  `invite_is_redeemable`, `redeem_invite`, `check_rate_limit`,
+  `cleanup_rate_limit_rows`.
+- Row access and column access are separate layers. RLS decides *which rows*;
+  column grants decide *which columns*. `authenticated` may update only
+  `display_name` and `photo_url` on their own profile, which is what makes
+  `is_admin` unsettable from the client.
 
 ## Theming rules
 

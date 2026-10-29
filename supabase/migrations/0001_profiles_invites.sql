@@ -1,8 +1,11 @@
--- M1: profiles and invite codes.
+-- M1: profiles, invite codes, membership helper.
 --
 -- Invites are the only way in. A profile row is created exactly once, by
 -- public.redeem_invite() (see 0002), never by the client: there is deliberately
 -- no INSERT policy on public.profiles.
+
+-- generate_invite_code() needs gen_random_bytes().
+create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -17,7 +20,7 @@ comment on table public.profiles is
   'One row per authenticated user. Created only by redeem_invite().';
 
 comment on column public.profiles.is_admin is
-  'Never set by the application. Promote yourself with an UPDATE in the SQL editor; there is no auto-promotion of the first user.';
+  'Never settable by the application: authenticated has no column privilege on it. Promote yourself with an UPDATE in the SQL editor; there is no auto-promotion of the first user.';
 
 create table if not exists public.invites (
   id uuid primary key default gen_random_uuid(),
@@ -46,26 +49,63 @@ create index if not exists invites_used_by_idx on public.invites (used_by);
 create index if not exists profiles_invited_by_idx on public.profiles (invited_by);
 
 -- ---------------------------------------------------------------------------
--- Code generator. Ambiguous glyphs (I, O, 0, 1) are excluded so codes can be
--- read aloud. Format matches the placeholder in the signup design: OHUN-4F7K.
+-- Membership test.
+--
+-- SECURITY DEFINER so it can read profiles without recursing through that
+-- table's own policies. Every policy added from M2 onwards must gate on this
+-- rather than repeating `exists (select 1 from profiles ...)`.
+-- ---------------------------------------------------------------------------
+create or replace function public.is_member()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = auth.uid()
+  );
+$$;
+
+comment on function public.is_member() is
+  'True when the caller has a profile row. Use in every future table policy.';
+
+revoke all on function public.is_member() from public;
+grant execute on function public.is_member() to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Code generator: OHUN-XXXX-XXXX-XXXX, 16 characters drawn from a 32-character
+-- unambiguous alphabet (no I, O, 0, 1) using gen_random_bytes().
+--
+-- 256 is an exact multiple of 32, so `byte % 32` is uniform — no modulo bias.
 -- ---------------------------------------------------------------------------
 create or replace function public.generate_invite_code()
 returns text
 language plpgsql
 volatile
-set search_path = public
+security definer
+set search_path = ''
 as $$
 declare
   alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  random_bytes bytea;
   candidate text;
   attempt int;
   position int;
 begin
   for attempt in 1..12 loop
+    random_bytes := extensions.gen_random_bytes(16);
     candidate := 'OHUN-';
-    for position in 1..4 loop
+
+    for position in 0..15 loop
+      if position > 0 and position % 4 = 0 then
+        candidate := candidate || '-';
+      end if;
+
       candidate := candidate
-        || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1);
+        || substr(alphabet, (get_byte(random_bytes, position) % 32) + 1, 1);
     end loop;
 
     if not exists (select 1 from public.invites where code = candidate) then
@@ -78,8 +118,8 @@ begin
 end;
 $$;
 
--- Only the redeem function and the seed need this.
-revoke all on function public.generate_invite_code() from public, anon, authenticated;
+revoke all on function public.generate_invite_code() from public;
+revoke all on function public.generate_invite_code() from anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security
@@ -117,10 +157,21 @@ create policy invites_select_own
 -- No INSERT/UPDATE/DELETE policies: codes are issued by redeem_invite()
 -- and consumed by it, so a client can never mint or burn a code directly.
 
-grant select, update on public.profiles to authenticated;
+-- Supabase's default privileges grant ALL on new tables in public to anon and
+-- authenticated. Strip that back to exactly what the app needs, otherwise a
+-- column-level grant below would sit alongside a table-wide one and is_admin
+-- would stay writable.
+revoke all on table public.profiles from anon, authenticated;
+revoke all on table public.invites from anon, authenticated;
+
+grant select on public.profiles to authenticated;
+
+-- Column-level UPDATE: the RLS policy decides *which row*, these decide *which
+-- columns*. A user can edit their name and photo but cannot set is_admin,
+-- invited_by or id on themselves.
+grant update (display_name, photo_url) on public.profiles to authenticated;
+
 grant select on public.invites to authenticated;
 
--- anon never reads either table. RLS already denies it; the explicit revoke
--- makes the intent survive any change to default privileges.
-revoke all on table public.profiles from anon;
-revoke all on table public.invites from anon;
+-- No INSERT/UPDATE/DELETE grant on invites at all: codes are minted and
+-- consumed only inside redeem_invite().

@@ -13,10 +13,10 @@ create extension if not exists pgtap with schema extensions;
 
 set search_path = public, extensions;
 
-select plan(13);
+select plan(14);
 
 -- Fixtures: two verified users, one unused code.
-delete from public.invites where code in ('OHUN-TEST', 'OHUN-NOPE');
+delete from public.invites where code in ('OHUN-TEST-TEST-TEST');
 
 delete from auth.users
 where id in (
@@ -42,19 +42,20 @@ values
     now(), now(), now()
   );
 
-insert into public.invites (code, is_bootstrap) values ('OHUN-TEST', true);
+insert into public.invites (code, is_bootstrap)
+values ('OHUN-TEST-TEST-TEST', true);
 
 -- Act as the first user for the happy path.
 set local request.jwt.claims =
   '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 select ok(
-  public.invite_is_redeemable('OHUN-TEST'),
+  public.invite_is_redeemable('OHUN-TEST-TEST-TEST'),
   'unused code reports as redeemable'
 );
 
 select lives_ok(
-  $$select public.redeem_invite('OHUN-TEST')$$,
+  $$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$,
   'valid code redeems without error'
 );
 
@@ -66,7 +67,7 @@ select is(
 );
 
 select is(
-  (select used_by from public.invites where code = 'OHUN-TEST'),
+  (select used_by from public.invites where code = 'OHUN-TEST-TEST-TEST'),
   '11111111-1111-1111-1111-111111111111'::uuid,
   'invite marked as used by that user'
 );
@@ -76,6 +77,14 @@ select is(
     where created_by = '11111111-1111-1111-1111-111111111111'),
   3,
   'three new invite codes issued to the new member'
+);
+
+select is(
+  (select count(*)::int from public.invites
+    where created_by = '11111111-1111-1111-1111-111111111111'
+      and code ~ '^OHUN-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$'),
+  3,
+  'issued codes are OHUN-XXXX-XXXX-XXXX over the unambiguous alphabet'
 );
 
 select is(
@@ -94,7 +103,7 @@ select is(
 );
 
 select ok(
-  not public.invite_is_redeemable('OHUN-TEST'),
+  not public.invite_is_redeemable('OHUN-TEST-TEST-TEST'),
   'used code no longer reports as redeemable'
 );
 
@@ -106,7 +115,7 @@ select is(
       update public.invites
          set used_by = '22222222-2222-2222-2222-222222222222',
              used_at = now()
-       where code = 'OHUN-TEST'
+       where code = 'OHUN-TEST-TEST-TEST'
          and used_by is null
       returning 1
     )
@@ -116,17 +125,20 @@ select is(
   'a second claim on the same code matches no rows'
 );
 
--- Double submit by the same person: success, but no extra codes.
-select lives_ok(
-  $$select public.redeem_invite('OHUN-TEST')$$,
-  'same user retrying the same code is idempotent'
+-- Already a member: refuse and let the transaction roll back. Nothing is
+-- released by hand, and no extra codes are issued.
+select throws_ok(
+  $$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$,
+  'P0004',
+  'already_member',
+  'a user who already has a profile is refused'
 );
 
 select is(
   (select count(*)::int from public.invites
     where created_by = '11111111-1111-1111-1111-111111111111'),
   3,
-  'retry did not issue additional codes'
+  'the refused retry issued no additional codes'
 );
 
 -- A different person tries the same code.
@@ -134,14 +146,14 @@ set local request.jwt.claims =
   '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
 
 select throws_ok(
-  $$select public.redeem_invite('OHUN-TEST')$$,
+  $$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$,
   'P0003',
   'invite_already_used',
   'already-used code is rejected for another user'
 );
 
 select throws_ok(
-  $$select public.redeem_invite('OHUN-NOPE')$$,
+  $$select public.redeem_invite('OHUN-NOPE-NOPE-NOPE')$$,
   'P0002',
   'invite_not_found',
   'unknown code is rejected'

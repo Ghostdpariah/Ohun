@@ -2,7 +2,8 @@
 
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured, siteUrl } from "@/lib/env";
+import { isRateLimitConfigured, isSupabaseConfigured, siteUrl } from "@/lib/env";
+import { pseudonymise } from "@/lib/rate-limit";
 import { SIGNUP_ERRORS } from "@/lib/auth-messages";
 
 export type SignupState =
@@ -15,14 +16,21 @@ export type SignupState =
       field?: "code" | "email";
     };
 
-const CODE_PATTERN = /^OHUN-[A-Z0-9]{4}$/;
+const CODE_PATTERN = /^OHUN-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Deliberately loose enough for a shared campus network, tight enough that
-// guessing a 4-character code is hopeless: 10/hour per IP, 5/hour per email.
+// guessing a 16-character code is hopeless: 10/hour per IP, 5/hour per email.
 const IP_LIMIT = 10;
 const EMAIL_LIMIT = 5;
 const WINDOW_SECONDS = 60 * 60;
+
+/**
+ * One message for "no such code" and "already used". The pre-check must not
+ * tell an attacker which of the two they hit.
+ */
+const INVITE_UNAVAILABLE =
+  "That invite code is not valid, or it has already been used.";
 
 export async function requestSignInLink(
   _previous: SignupState,
@@ -39,7 +47,7 @@ export async function requestSignInLink(
     return {
       status: "error",
       field: "code",
-      message: "Codes look like OHUN-4F7K.",
+      message: "Codes look like OHUN-4F7K-2M9Q-X3T7.",
     };
   }
 
@@ -51,7 +59,7 @@ export async function requestSignInLink(
     };
   }
 
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() || !isRateLimitConfigured()) {
     return {
       status: "error",
       title: SIGNUP_ERRORS.not_configured.title,
@@ -63,18 +71,17 @@ export async function requestSignInLink(
   const requestHeaders = await headers();
 
   // Count the attempt before any lookup, so wrong guesses are what costs.
-  // check_rate_limit() is the only rate-limit entry point; it hashes the key
-  // and stores nothing but the digest.
+  // check_rate_limit() only ever receives an HMAC digest, never the raw value.
   const [ipAttempt, emailAttempt] = await Promise.all([
     supabase.rpc("check_rate_limit", {
       p_bucket: "ip",
-      p_key: clientIp(requestHeaders),
+      p_key_hash: pseudonymise(clientIp(requestHeaders)),
       p_limit: IP_LIMIT,
       p_window_seconds: WINDOW_SECONDS,
     }),
     supabase.rpc("check_rate_limit", {
       p_bucket: "email",
-      p_key: email,
+      p_key_hash: pseudonymise(email),
       p_limit: EMAIL_LIMIT,
       p_window_seconds: WINDOW_SECONDS,
     }),
@@ -109,11 +116,7 @@ export async function requestSignInLink(
   }
 
   if (!redeemable) {
-    return {
-      status: "error",
-      field: "code",
-      message: "That invite code is not valid, or it has already been used.",
-    };
+    return { status: "error", field: "code", message: INVITE_UNAVAILABLE };
   }
 
   // The code rides along in auth metadata so the callback can redeem it once

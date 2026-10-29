@@ -78,6 +78,12 @@ export async function GET(request: Request) {
   });
 
   if (redeemError) {
+    // Lost a race with another tab or a second click: the profile exists, so
+    // this is a success, not a failure.
+    if (redeemError.message === "already_member") {
+      return NextResponse.redirect(`${origin}${next}`);
+    }
+
     await supabase.auth.signOut();
 
     const key =

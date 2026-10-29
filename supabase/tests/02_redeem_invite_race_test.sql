@@ -24,7 +24,7 @@ where id in (
   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
   'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 );
-delete from public.invites where code = 'OHUN-RACE';
+delete from public.invites where code = 'OHUN-RACE-RACE-RACE';
 delete from auth.users
 where id in (
   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -45,7 +45,7 @@ values
    'authenticated', 'authenticated', 'race.b@example.edu', '',
    now(), now(), now());
 
-insert into public.invites (code) values ('OHUN-RACE');
+insert into public.invites (code) values ('OHUN-RACE-RACE-RACE');
 
 -- Reports the outcome instead of raising, so the losing caller does not abort
 -- the collecting session.
@@ -76,8 +76,8 @@ select dblink_exec('race_b', $cmd$
 $cmd$);
 
 -- Fire both without waiting for either, then collect.
-select dblink_send_query('race_a', 'select public.test_try_redeem(''OHUN-RACE'')');
-select dblink_send_query('race_b', 'select public.test_try_redeem(''OHUN-RACE'')');
+select dblink_send_query('race_a', 'select public.test_try_redeem(''OHUN-RACE-RACE-RACE'')');
+select dblink_send_query('race_b', 'select public.test_try_redeem(''OHUN-RACE-RACE-RACE'')');
 
 create temp table race_outcome (who text, status text);
 
@@ -120,7 +120,7 @@ where id in (
   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
   'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 );
-delete from public.invites where code = 'OHUN-RACE';
+delete from public.invites where code = 'OHUN-RACE-RACE-RACE';
 delete from auth.users
 where id in (
   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',

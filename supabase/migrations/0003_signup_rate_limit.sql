@@ -1,18 +1,21 @@
 -- M1: rate limiting for invite-code attempts.
 --
--- Counters live in Postgres rather than process memory because the app runs on
--- serverless instances: an in-memory map resets on deploy and is not shared
--- between instances, so it would not actually stop guessing.
+-- The database never sees an IP or an email. The server computes
 --
--- Only a SHA-256 hash of the IP or the email is stored. The table is not
--- readable or writable from the browser: RLS is on with no policies, and both
--- anon and authenticated have every privilege revoked.
-
-create extension if not exists pgcrypto with schema extensions;
+--   hmac_sha256(RATE_LIMIT_PEPPER, normalised_ip_or_email)
+--
+-- and passes only that hex digest here. Because the pepper lives in the
+-- server environment and not in the database, a dump of this table cannot be
+-- reversed by hashing candidate addresses — the attacker would also need the
+-- pepper. This is pseudonymisation: the digest is stable enough to count per
+-- person, but is not personal data on its own.
+--
+-- The table is not readable or writable from the browser: RLS is on with no
+-- policies, and anon/authenticated have every privilege revoked.
 
 create table if not exists public.signup_attempts (
   bucket text not null check (bucket in ('ip', 'email')),
-  -- sha256(lower(trim(value))), hex. The plain IP/email never reaches the table.
+  -- hmac-sha256 hex digest, computed server-side. 64 hex characters.
   key_hash text not null,
   window_start timestamptz not null,
   attempts integer not null default 0,
@@ -38,17 +41,16 @@ revoke all on table public.signup_attempts from anon, authenticated;
 -- ---------------------------------------------------------------------------
 create or replace function public.check_rate_limit(
   p_bucket text,
-  p_key text,
+  p_key_hash text,
   p_limit integer,
   p_window_seconds integer
 )
 returns boolean
 language plpgsql
 security definer
-set search_path = public, extensions
+set search_path = ''
 as $$
 declare
-  v_hash text;
   v_window_start timestamptz;
   v_attempts integer;
 begin
@@ -56,22 +58,22 @@ begin
     raise exception 'invalid bucket' using errcode = '22023';
   end if;
 
-  if p_key is null or btrim(p_key) = '' then
-    raise exception 'missing rate-limit key' using errcode = '22023';
+  -- Only a hex HMAC digest is accepted. This is the contract that keeps raw
+  -- addresses out of the table even if a caller is careless.
+  if p_key_hash is null or p_key_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'expected a hex hmac-sha256 digest' using errcode = '22023';
   end if;
 
   if p_window_seconds is null or p_window_seconds < 1 then
     raise exception 'invalid window' using errcode = '22023';
   end if;
 
-  v_hash := encode(digest(btrim(lower(p_key)), 'sha256'), 'hex');
-
   v_window_start := to_timestamp(
     floor(extract(epoch from now()) / p_window_seconds) * p_window_seconds
   );
 
   insert into public.signup_attempts (bucket, key_hash, window_start, attempts)
-  values (p_bucket, v_hash, v_window_start, 1)
+  values (p_bucket, p_key_hash, v_window_start, 1)
   on conflict (bucket, key_hash, window_start)
   do update set attempts = public.signup_attempts.attempts + 1
   returning attempts into v_attempts;
@@ -80,7 +82,7 @@ begin
   -- whole table, so it costs nothing on a hot path.
   delete from public.signup_attempts
   where bucket = p_bucket
-    and key_hash = v_hash
+    and key_hash = p_key_hash
     and window_start < now() - interval '1 day';
 
   return v_attempts <= p_limit;
@@ -93,8 +95,8 @@ grant execute on function public.check_rate_limit(text, text, integer, integer)
   to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- Sweeps every bucket. Not callable from the app: revoked from anon and
--- authenticated, so it only runs from the SQL editor or a scheduled job.
+-- Sweeps every bucket. Not callable from the app: revoked from PUBLIC and from
+-- both app roles, so it only runs from the SQL editor or a scheduled job.
 --
 --   select public.cleanup_rate_limit_rows();
 --
@@ -108,7 +110,7 @@ create or replace function public.cleanup_rate_limit_rows(
 returns integer
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_deleted integer;

@@ -64,12 +64,12 @@ export function SignupForm({ initialError }: { initialError?: string }) {
             id="code"
             name="code"
             type="text"
-            placeholder="e.g. OHUN-4F7K"
+            placeholder="e.g. OHUN-4F7K-2M9Q-X3T7"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
             inputMode="text"
-            maxLength={9}
+            maxLength={19}
             aria-invalid={fieldError === "code" || undefined}
             aria-describedby={fieldError === "code" ? "code-error" : undefined}
             className="font-bold uppercase tracking-[1px]"
