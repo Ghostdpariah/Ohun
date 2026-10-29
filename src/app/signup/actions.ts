@@ -63,14 +63,16 @@ export async function requestSignInLink(
   const requestHeaders = await headers();
 
   // Count the attempt before any lookup, so wrong guesses are what costs.
+  // check_rate_limit() is the only rate-limit entry point; it hashes the key
+  // and stores nothing but the digest.
   const [ipAttempt, emailAttempt] = await Promise.all([
-    supabase.rpc("register_signup_attempt", {
+    supabase.rpc("check_rate_limit", {
       p_bucket: "ip",
       p_key: clientIp(requestHeaders),
       p_limit: IP_LIMIT,
       p_window_seconds: WINDOW_SECONDS,
     }),
-    supabase.rpc("register_signup_attempt", {
+    supabase.rpc("check_rate_limit", {
       p_bucket: "email",
       p_key: email,
       p_limit: EMAIL_LIMIT,
@@ -136,8 +138,15 @@ export async function requestSignInLink(
 }
 
 function clientIp(requestHeaders: Headers): string {
+  // Vercel sets x-forwarded-for with the client IP first, then any proxies.
+  // Taking the first entry is what keeps the bucket per-client rather than
+  // per-proxy. x-real-ip covers other hosts; "unknown" degrades to a shared
+  // bucket rather than silently skipping the limit.
   const forwarded = requestHeaders.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]!.trim();
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
 
   return requestHeaders.get("x-real-ip") ?? "unknown";
 }

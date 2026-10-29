@@ -29,23 +29,35 @@ signup form report that sign-in is not configured instead of crashing.
    |---|---|
    | `supabase/migrations/0001_profiles_invites.sql` | profiles, invites, code generator, RLS |
    | `supabase/migrations/0002_redeem_invite.sql` | `invite_is_redeemable()`, `redeem_invite()` |
-   | `supabase/migrations/0003_signup_rate_limit.sql` | `signup_attempts`, `register_signup_attempt()` |
+   | `supabase/migrations/0003_signup_rate_limit.sql` | `signup_attempts`, `check_rate_limit()`, cleanup |
 
-3. Run `supabase/seed.sql`. It prints five bootstrap invite codes. They are
-   generated in the database, never hardcoded in the app.
+3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
+   flagged `is_bootstrap`. They are generated in the database at run time —
+   no real code is ever committed to this repository.
 4. Auth → URL Configuration → add `<your-url>/auth/callback` to **Redirect
    URLs** (e.g. `http://localhost:3000/auth/callback`). Magic links will not
    come back to the app without this.
 5. Copy the project URL and **anon** key into `.env.local`. Do not add a
    service_role key — see "Secrets" below.
 
-Bootstrap codes have `created_by = null`. Once an admin account exists:
+These migrations have **not** been run against any project by the assistant.
+Review them, then run them yourself.
+
+Bootstrap codes are created unowned, because the first admin cannot exist
+before the first code. Once you have an account, promote yourself and take
+ownership — in the SQL editor, by hand:
 
 ```sql
+update public.profiles set is_admin = true where id = auth.uid();
+
 update public.invites
 set created_by = (select id from public.profiles where is_admin limit 1)
-where created_by is null;
+where is_bootstrap and created_by is null;
 ```
+
+Nothing in the app promotes the first user automatically, and the app cannot
+create bootstrap codes at all: it has no INSERT policy on `invites`, and
+`generate_invite_code()` is revoked from `anon` and `authenticated`.
 
 ## How sign-up works
 
@@ -55,9 +67,11 @@ where created_by is null;
    metadata (`invite_code`).
 2. The email link lands on `/auth/callback`, which exchanges the code for a
    session.
-3. With a session and no profile row, the callback calls `redeem_invite()`,
-   which marks the invite used, creates the profile and issues three new codes
-   in one transaction.
+3. With a session and no profile row, the callback calls `redeem_invite()`. It
+   claims the code with a single atomic statement —
+   `update … set used_by = auth.uid() where code = … and used_by is null
+   returning …` — then creates the profile and issues three new codes. There is
+   no read-then-write window, so two simultaneous callers cannot both win.
 4. If redemption fails the session is signed out and the person lands back on
    `/signup` with a message they can act on.
 5. `src/middleware.ts` sends signed-out visitors to `/signup` (preserving
@@ -67,34 +81,45 @@ where created_by is null;
 
 | Bucket | Limit | Window |
 |---|---|---|
-| per IP (`x-forwarded-for`) | 10 attempts | 1 hour |
+| per IP (`x-forwarded-for`, first entry) | 10 attempts | 1 hour |
 | per email | 5 attempts | 1 hour |
 
-Counters live in Postgres (`signup_attempts`) because the app runs on
-serverless instances where an in-memory map resets on deploy and is not shared.
-Only a SHA-256 hash of the IP or email is stored.
+`check_rate_limit(bucket, key, limit, seconds)` is the single entry point. It
+stores only `sha256(lower(trim(key)))` — never the IP or the email — and the
+table has RLS on with no policies plus all privileges revoked from `anon` and
+`authenticated`, so nothing in the browser can read or reset it. Old windows
+for the calling key are pruned on each call; `cleanup_rate_limit_rows()` sweeps
+the whole table and is revoked from the app (run it in the SQL editor or
+schedule it with pg_cron).
+
+Counters live in Postgres because the app runs on serverless instances, where
+an in-memory map resets on deploy and is not shared between instances.
 
 ## Tests
 
-```bash
-supabase test db     # needs Docker; runs everything in supabase/tests
+Both files are pgTAP and live in `supabase/tests/`. The core suite is written
+to be pasted into the SQL editor between `begin;` and `rollback;` — it contains
+no transaction control of its own.
+
+```sql
+begin;
+-- paste supabase/tests/01_redeem_invite_test.sql
+rollback;
 ```
 
-| File | Covers |
-|---|---|
-| `01_redeem_invite_test.sql` | valid code, already-used code, unknown code, idempotent retry by the same user |
-| `02_redeem_invite_race_test.sql` | two sessions racing one code: exactly one wins, the other gets `invite_already_used` |
+| File | Covers | How to run |
+|---|---|---|
+| `01_redeem_invite_test.sql` | valid code, issued codes are not bootstrap, no admin auto-promotion, second claim matches zero rows, idempotent retry, already-used, unknown code | SQL editor inside `begin; … rollback;` |
+| `02_redeem_invite_race_test.sql` | two sessions racing one code: exactly one wins | **Not** in the SQL editor — it needs `dblink` and committed fixtures. Use `supabase test db` (Docker) or `psql`. |
 
-The race test is not wrapped in a transaction (the two connections must see
-committed fixtures) and needs `dblink`.
-
-**Race check without dblink.** With two terminals against the same database:
+**Race check by hand**, if you would rather not use dblink. Two terminals, same
+instant:
 
 ```bash
-# both fire at the same time; expect one success, one P0003
 psql "$DATABASE_URL" -c "select public.redeem_invite('OHUN-XXXX')" &
 psql "$DATABASE_URL" -c "select public.redeem_invite('OHUN-XXXX')" &
 wait
+# expect one profile row and one P0003 invite_already_used
 ```
 
 ## Secrets
@@ -107,9 +132,9 @@ wait
 
 There is no service_role key in this app. Everything privileged is a
 `SECURITY DEFINER` function in Postgres that authenticates with `auth.uid()`:
-`redeem_invite`, `invite_is_redeemable`, `register_signup_attempt`,
+`redeem_invite`, `invite_is_redeemable`, `check_rate_limit`,
 `generate_invite_code`. The anon key can call them, but cannot read the invites
-table or mint a code directly.
+table, mint a code, or read the rate-limit counters.
 
 ## Status
 

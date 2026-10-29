@@ -1,25 +1,35 @@
--- pgTAP: double-spend race on a single invite code.
--- Run with:  supabase test db
+-- pgTAP: true double-spend race on a single invite code.
 --
--- Deliberately NOT wrapped in begin/rollback: the two racing sessions must see
--- committed fixtures, which an uncommitted test transaction would hide.
+-- DO NOT wrap this file in BEGIN ... ROLLBACK. The two racing sessions are
+-- separate connections and must see committed fixtures, which an uncommitted
+-- transaction would hide.
 --
--- Requires the dblink extension. In `supabase start` the DB container can
--- connect to itself as postgres. If dblink cannot reach the database in your
--- environment, the equivalent manual check is in README.md ("Race check").
+-- Requires dblink and a direct connection to the database:
+--
+--   supabase test db                     (Docker, recommended)
+--   psql "$DATABASE_URL" -f this-file.sql
+--
+-- It will not run from the Supabase SQL editor: dblink_connect() there has no
+-- usable conninfo. Use the two-terminal recipe in README.md instead.
 
 select plan(3);
 
 create extension if not exists dblink with schema extensions;
 
+set search_path = public, extensions;
+
 -- Clean slate from any previous failed run.
 delete from public.profiles
-  where id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-               'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+where id in (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+);
 delete from public.invites where code = 'OHUN-RACE';
 delete from auth.users
-  where id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-               'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+where id in (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password,
@@ -37,8 +47,8 @@ values
 
 insert into public.invites (code) values ('OHUN-RACE');
 
--- Reports success or the SQLSTATE/message instead of raising, so a loser does
--- not abort the collecting session.
+-- Reports the outcome instead of raising, so the losing caller does not abort
+-- the collecting session.
 create or replace function public.test_try_redeem(p_code text)
 returns text
 language plpgsql
@@ -91,22 +101,28 @@ select is(
 
 select is(
   (select count(*)::int from public.profiles
-    where id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-                 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')),
+    where id in (
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+    )),
   1,
   'only the winner is onboarded'
 );
 
 select * from finish();
 
--- Cleanup (no rollback available here).
+-- Cleanup (no rollback available in this file).
 select dblink_disconnect('race_a');
 select dblink_disconnect('race_b');
 drop function if exists public.test_try_redeem(text);
 delete from public.profiles
-  where id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-               'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+where id in (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+);
 delete from public.invites where code = 'OHUN-RACE';
 delete from auth.users
-  where id in ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-               'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+where id in (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+);

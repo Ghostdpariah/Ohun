@@ -1,15 +1,29 @@
 -- pgTAP: redeem_invite core behaviour.
--- Run with:  supabase test db
 --
--- Covers: valid code, already-used code, unknown code, and the idempotent
--- retry that a double submit or a twice-opened magic link produces.
+-- Run in the Supabase SQL editor, wrapped so nothing commits:
+--
+--   begin;
+--   <paste this whole file>
+--   rollback;
+--
+-- The file contains no BEGIN/COMMIT of its own, so it composes with that
+-- wrapper (and with `supabase test db`, which runs it as-is).
 
-begin;
+create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+set search_path = public, extensions;
 
--- Fixtures. auth.users is Supabase-managed; inserting directly is the usual
--- way to fabricate verified users in a database test.
+select plan(13);
+
+-- Fixtures: two verified users, one unused code.
+delete from public.invites where code in ('OHUN-TEST', 'OHUN-NOPE');
+
+delete from auth.users
+where id in (
+  '11111111-1111-1111-1111-111111111111',
+  '22222222-2222-2222-2222-222222222222'
+);
+
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password,
   email_confirmed_at, created_at, updated_at
@@ -28,7 +42,7 @@ values
     now(), now(), now()
   );
 
-insert into public.invites (code) values ('OHUN-TEST');
+insert into public.invites (code, is_bootstrap) values ('OHUN-TEST', true);
 
 -- Act as the first user for the happy path.
 set local request.jwt.claims =
@@ -64,9 +78,42 @@ select is(
   'three new invite codes issued to the new member'
 );
 
+select is(
+  (select count(*)::int from public.invites
+    where created_by = '11111111-1111-1111-1111-111111111111'
+      and is_bootstrap),
+  0,
+  'issued codes are ordinary member invites, not bootstrap'
+);
+
+select is(
+  (select is_admin from public.profiles
+    where id = '11111111-1111-1111-1111-111111111111'),
+  false,
+  'the app never auto-promotes the first user to admin'
+);
+
 select ok(
   not public.invite_is_redeemable('OHUN-TEST'),
   'used code no longer reports as redeemable'
+);
+
+-- The atomic claim itself: a second claim on the same code updates zero rows.
+-- This is exactly what a concurrent caller sees once the row lock is released.
+select is(
+  (
+    with claimed as (
+      update public.invites
+         set used_by = '22222222-2222-2222-2222-222222222222',
+             used_at = now()
+       where code = 'OHUN-TEST'
+         and used_by is null
+      returning 1
+    )
+    select count(*)::int from claimed
+  ),
+  0,
+  'a second claim on the same code matches no rows'
 );
 
 -- Double submit by the same person: success, but no extra codes.
@@ -101,5 +148,3 @@ select throws_ok(
 );
 
 select * from finish();
-
-rollback;

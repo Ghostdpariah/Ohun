@@ -16,14 +16,20 @@ create table if not exists public.profiles (
 comment on table public.profiles is
   'One row per authenticated user. Created only by redeem_invite().';
 
+comment on column public.profiles.is_admin is
+  'Never set by the application. Promote yourself with an UPDATE in the SQL editor; there is no auto-promotion of the first user.';
+
 create table if not exists public.invites (
   id uuid primary key default gen_random_uuid(),
   code text not null unique,
   -- Nullable on purpose: the first admin cannot exist before the first code.
-  -- The seed creates unowned bootstrap codes, reassigned to an admin later.
+  -- Bootstrap codes are created unowned from the SQL editor.
   created_by uuid references public.profiles (id) on delete set null,
   used_by uuid references public.profiles (id) on delete set null,
   used_at timestamptz,
+  -- Starter codes seeded by hand. The app never creates these; codes issued by
+  -- redeem_invite() are ordinary member invites and default to false.
+  is_bootstrap boolean not null default false,
   created_at timestamptz not null default now(),
   constraint invites_code_uppercase check (code = upper(code)),
   constraint invites_used_pair check (
@@ -113,3 +119,8 @@ create policy invites_select_own
 
 grant select, update on public.profiles to authenticated;
 grant select on public.invites to authenticated;
+
+-- anon never reads either table. RLS already denies it; the explicit revoke
+-- makes the intent survive any change to default privileges.
+revoke all on table public.profiles from anon;
+revoke all on table public.invites from anon;

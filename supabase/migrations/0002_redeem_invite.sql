@@ -30,14 +30,18 @@ grant execute on function public.invite_is_redeemable(text) to anon, authenticat
 -- ---------------------------------------------------------------------------
 -- Redeem an invite for the signed-in user.
 --
--- Atomic by construction:
---   * SELECT ... FOR UPDATE serialises concurrent redemptions of one code, so
---     of two racing callers exactly one sees used_by is null and the other
---     gets invite_already_used.
---   * The profile insert is ON CONFLICT DO NOTHING, so a double submit by the
---     same user is idempotent rather than a 23505.
---   * The invite is marked used and the profile created in the same
---     transaction: either both happen or neither does.
+-- The claim is ONE statement:
+--
+--   update invites set used_by = ..., used_at = now()
+--    where code = ... and used_by is null
+--   returning ...
+--
+-- There is no read-then-write window. Concurrency is resolved by Postgres row
+-- locking: a second caller blocks on the row, then re-evaluates
+-- `used_by is null` against the committed version, matches nothing, and gets
+-- zero rows. Exactly one caller can ever claim a given code.
+--
+-- The rest of the function runs only for the caller that won the claim.
 -- ---------------------------------------------------------------------------
 create or replace function public.redeem_invite(p_code text)
 returns public.profiles
@@ -47,6 +51,7 @@ set search_path = public
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_code text := upper(btrim(coalesce(p_code, '')));
   v_invite public.invites%rowtype;
   v_profile public.profiles%rowtype;
   v_display_name text;
@@ -55,24 +60,29 @@ begin
     raise exception 'not_authenticated' using errcode = '28000';
   end if;
 
-  -- Already onboarded: return the existing profile untouched.
+  -- Already onboarded: return the existing profile without burning a code.
   select * into v_profile from public.profiles where id = v_uid;
   if found then
     return v_profile;
   end if;
 
-  -- Lock the invite for the rest of the transaction.
-  select * into v_invite
-  from public.invites
-  where code = upper(btrim(coalesce(p_code, '')))
-  for update;
+  -- ---- the claim -----------------------------------------------------------
+  update public.invites
+     set used_by = v_uid,
+         used_at = now()
+   where code = v_code
+     and used_by is null
+  returning * into v_invite;
 
   if not found then
-    raise exception 'invite_not_found' using errcode = 'P0002';
-  end if;
+    -- The claim failed. Only now, for the error message, look at why.
+    select * into v_invite from public.invites where code = v_code;
 
-  if v_invite.used_by is not null then
-    -- Same user retrying (double submit, two tabs, link opened twice).
+    if not found then
+      raise exception 'invite_not_found' using errcode = 'P0002';
+    end if;
+
+    -- Same person retrying (double submit, two tabs, link opened twice).
     if v_invite.used_by = v_uid then
       select * into v_profile from public.profiles where id = v_uid;
       if found then
@@ -83,6 +93,7 @@ begin
     raise exception 'invite_already_used' using errcode = 'P0003';
   end if;
 
+  -- ---- we own the code from here ------------------------------------------
   -- Display name: a readable form of the email local part, digits stripped,
   -- separators turned into spaces ("kemi.o2" -> "Kemi O"). Falls back to a
   -- neutral label. The email itself is never stored or exposed.
@@ -104,18 +115,25 @@ begin
   from auth.users u
   where u.id = v_uid;
 
-  update public.invites
-  set used_by = v_uid,
-      used_at = now()
-  where id = v_invite.id;
-
   insert into public.profiles (id, display_name, invited_by)
   values (v_uid, coalesce(v_display_name, 'New listener'), v_invite.created_by)
-  on conflict (id) do nothing;
+  on conflict (id) do nothing
+  returning * into v_profile;
 
-  select * into v_profile from public.profiles where id = v_uid;
+  if v_profile.id is null then
+    -- The same person redeemed two different codes at once and the other call
+    -- created the profile first. Hand this code back rather than burning it.
+    update public.invites
+       set used_by = null,
+           used_at = null
+     where id = v_invite.id
+       and used_by = v_uid;
 
-  -- Three fresh codes for the new member.
+    select * into v_profile from public.profiles where id = v_uid;
+    return v_profile;
+  end if;
+
+  -- Three fresh member codes (is_bootstrap stays false).
   insert into public.invites (code, created_by)
   select public.generate_invite_code(), v_uid
   from generate_series(1, 3);
