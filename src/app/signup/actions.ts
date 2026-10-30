@@ -28,11 +28,12 @@ export type SignupState =
 const CODE_PATTERN = /^OHUN(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// 10/hour per IP (shared campus NAT) and 10/hour per email. Counting only
-// failed code checks was the alternative; a flat 10 is simpler and still
-// makes guessing a 12-character code hopeless.
-const IP_LIMIT = 10;
-const EMAIL_LIMIT = 10;
+// Production: 10/hour per IP (shared campus NAT) and 10/hour per email.
+// Development: 100 for both, so manual testing does not lock you out of your
+// own signup form for an hour.
+const IS_DEVELOPMENT = process.env.NODE_ENV !== "production";
+const IP_LIMIT = IS_DEVELOPMENT ? 100 : 10;
+const EMAIL_LIMIT = IS_DEVELOPMENT ? 100 : 10;
 const WINDOW_SECONDS = 60 * 60;
 
 /**

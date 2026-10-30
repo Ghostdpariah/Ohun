@@ -21,12 +21,38 @@ export type FinishSignInResult =
   | { ok: true; path: string }
   | { ok: false; errorKey: string };
 
-/** Only internal paths; blocks open redirects via ?next=. */
+/**
+ * Only internal paths; blocks open redirects via ?next=.
+ *
+ * A value is rejected unless it survives every one of these: non-empty, starts
+ * with a single "/", no backslash, no control characters, and — after parsing
+ * against a fixed base — still resolves to that base's origin. The last check
+ * catches anything the string tests miss, because a URL that changes origin
+ * cannot be an internal path.
+ *
+ * Returns pathname + search, so the value is normalised rather than echoed.
+ */
+const CANONICAL_ORIGIN = "http://localhost";
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
+const DEFAULT_NEXT = "/feed";
+
 export function safeNext(value: string | null | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return "/feed";
+  if (!value) return DEFAULT_NEXT;
+  if (!value.startsWith("/")) return DEFAULT_NEXT;
+  if (value.startsWith("//")) return DEFAULT_NEXT;
+  if (value.includes("\\")) return DEFAULT_NEXT;
+  if (CONTROL_CHARACTERS.test(value)) return DEFAULT_NEXT;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(value, CANONICAL_ORIGIN);
+  } catch {
+    return DEFAULT_NEXT;
   }
-  return value;
+
+  if (parsed.origin !== CANONICAL_ORIGIN) return DEFAULT_NEXT;
+
+  return `${parsed.pathname}${parsed.search}`;
 }
 
 export async function finishSignIn(

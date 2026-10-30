@@ -1,4 +1,4 @@
--- Stop new tables in public from inheriting blanket grants.
+-- Stop new objects in public from inheriting blanket grants.
 --
 -- Supabase configures default privileges so that anything created in public is
 -- automatically granted to anon and authenticated. That is why 0001 has to
@@ -12,11 +12,12 @@
 -- It applies to objects created by the role that runs it. Migrations run as
 -- postgres, which is also the role Supabase's defaults were set by.
 --
--- Functions are deliberately not included: EXECUTE is granted to PUBLIC by
--- Postgres itself, so revoking it from anon/authenticated alone would be
--- cosmetic. Every function in this project instead carries an explicit
--- `revoke all … from public` plus targeted grants, which is the stronger and
--- more legible form.
+-- On functions, note that Postgres grants EXECUTE to PUBLIC by default, so
+-- revoking it from anon/authenticated here only closes those two routes. Every
+-- function in this project therefore still carries its own
+-- `revoke all … from public` plus targeted grants, which is the binding
+-- control; these revokes keep future functions from inheriting anything by
+-- accident.
 
 alter default privileges in schema public
   revoke all on tables from anon;
@@ -29,3 +30,9 @@ alter default privileges in schema public
 
 alter default privileges in schema public
   revoke all on sequences from authenticated;
+
+alter default privileges in schema public
+  revoke execute on functions from anon;
+
+alter default privileges in schema public
+  revoke execute on functions from authenticated;
