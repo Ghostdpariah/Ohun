@@ -26,7 +26,7 @@ as $$
     select 1
     from public.invites
     where code = upper(btrim(coalesce(p_code, '')))
-      and used_by is null
+      and used_at is null
   );
 $$;
 
@@ -39,12 +39,15 @@ grant execute on function public.invite_is_redeemable(text) to anon, authenticat
 -- The claim is ONE statement:
 --
 --   update invites set used_by = ..., used_at = now()
---    where code = ... and used_by is null
+--    where code = ... and used_at is null
 --   returning ...
+--
+-- used_at is the only "is this spent" test, in the claim and in the pre-check
+-- alike, so there is exactly one definition of a spent code.
 --
 -- There is no read-then-write window. Concurrency is resolved by Postgres row
 -- locking: a second caller blocks on the row, then re-evaluates
--- `used_by is null` against the committed version, matches nothing, and gets
+-- `used_at is null` against the committed version, matches nothing, and gets
 -- zero rows. Exactly one caller can ever claim a given code.
 --
 -- A caller who already has a profile gets `already_member` and the whole
@@ -78,18 +81,17 @@ begin
      set used_by = v_uid,
          used_at = now()
    where code = v_code
-     and used_by is null
+     and used_at is null
   returning * into v_invite;
 
   if not found then
-    -- The claim failed. Only now, for the error message, look at why.
-    select * into v_invite from public.invites where code = v_code;
-
-    if not found then
-      raise exception 'invite_not_found' using errcode = 'P0002';
+    -- The claim failed. Only now, for the error message, look at why. The
+    -- caller has no profile (checked above), so this is someone else's code.
+    if exists (select 1 from public.invites where code = v_code) then
+      raise exception 'invite_already_used' using errcode = 'P0003';
     end if;
 
-    raise exception 'invite_already_used' using errcode = 'P0003';
+    raise exception 'invite_not_found' using errcode = 'P0002';
   end if;
 
   -- ---- we own the code from here ------------------------------------------
@@ -115,7 +117,11 @@ begin
   where u.id = v_uid;
 
   insert into public.profiles (id, display_name, invited_by)
-  values (v_uid, coalesce(v_display_name, 'New listener'), v_invite.created_by)
+  values (
+    v_uid,
+    left(coalesce(v_display_name, 'New listener'), 40),
+    v_invite.created_by
+  )
   on conflict (id) do nothing
   returning * into v_profile;
 
@@ -136,4 +142,5 @@ end;
 $$;
 
 revoke all on function public.redeem_invite(text) from public;
+revoke all on function public.redeem_invite(text) from anon;
 grant execute on function public.redeem_invite(text) to authenticated;

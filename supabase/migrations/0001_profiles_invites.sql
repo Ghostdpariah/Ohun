@@ -13,7 +13,9 @@ create table if not exists public.profiles (
   photo_url text,
   is_admin boolean not null default false,
   invited_by uuid references public.profiles (id) on delete set null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint profiles_display_name_length
+    check (char_length(display_name) between 1 and 40)
 );
 
 comment on table public.profiles is
@@ -35,10 +37,9 @@ create table if not exists public.invites (
   is_bootstrap boolean not null default false,
   created_at timestamptz not null default now(),
   constraint invites_code_uppercase check (code = upper(code)),
-  constraint invites_used_pair check (
-    (used_by is null and used_at is null)
-    or (used_by is not null and used_at is not null)
-  )
+  -- used_at is the single source of truth for "spent": a row with a used_by but
+  -- no timestamp is a bug, never a redeemable code.
+  constraint invites_used_at_pair check (used_by is null or used_at is not null)
 );
 
 comment on table public.invites is
@@ -76,7 +77,7 @@ revoke all on function public.is_member() from public;
 grant execute on function public.is_member() to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- Code generator: OHUN-XXXX-XXXX-XXXX, 16 characters drawn from a 32-character
+-- Code generator: OHUN-XXXX-XXXX-XXXX, 12 characters drawn from a 32-character
 -- unambiguous alphabet (no I, O, 0, 1) using gen_random_bytes().
 --
 -- 256 is an exact multiple of 32, so `byte % 32` is uniform — no modulo bias.
@@ -96,10 +97,10 @@ declare
   position int;
 begin
   for attempt in 1..12 loop
-    random_bytes := extensions.gen_random_bytes(16);
+    random_bytes := extensions.gen_random_bytes(12);
     candidate := 'OHUN-';
 
-    for position in 0..15 loop
+    for position in 0..11 loop
       if position > 0 and position % 4 = 0 then
         candidate := candidate || '-';
       end if;
@@ -157,12 +158,19 @@ create policy invites_select_own
 -- No INSERT/UPDATE/DELETE policies: codes are issued by redeem_invite()
 -- and consumed by it, so a client can never mint or burn a code directly.
 
--- Supabase's default privileges grant ALL on new tables in public to anon and
--- authenticated. Strip that back to exactly what the app needs, otherwise a
--- column-level grant below would sit alongside a table-wide one and is_admin
--- would stay writable.
-revoke all on table public.profiles from anon, authenticated;
-revoke all on table public.invites from anon, authenticated;
+-- ---------------------------------------------------------------------------
+-- Grants.
+--
+-- Supabase's default privileges grant ALL on new tables in public, so every
+-- role is stripped first and only what the app needs is granted back. Doing it
+-- in this order is what stops a leftover table-wide UPDATE from surviving
+-- alongside the column-level grant below.
+-- ---------------------------------------------------------------------------
+revoke all on table public.profiles from anon;
+revoke all on table public.profiles from authenticated;
+
+revoke all on table public.invites from anon;
+revoke all on table public.invites from authenticated;
 
 grant select on public.profiles to authenticated;
 

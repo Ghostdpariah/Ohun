@@ -9,9 +9,14 @@
 -- afterwards is an ordinary member invite.
 --
 -- The first admin cannot exist before the first code, so bootstrap codes are
--- created unowned. Promote yourself once you have an account, in the SQL editor:
+-- created unowned. Promote yourself once you have an account, in the SQL editor
+-- (auth.uid() is null there — there is no request JWT — so look the id up by
+-- email):
 --
---   update public.profiles set is_admin = true where id = auth.uid();
+--   update public.profiles
+--   set is_admin = true
+--   where id = (select id from auth.users where email = 'YOUR-EMAIL');
+--
 --   update public.invites
 --   set created_by = (select id from public.profiles where is_admin limit 1)
 --   where is_bootstrap and created_by is null;
@@ -24,7 +29,7 @@ begin
     select count(*)
     from public.invites
     where is_bootstrap
-      and used_by is null
+      and used_at is null
   ) = 0 then
     insert into public.invites (code, created_by, is_bootstrap)
     select public.generate_invite_code(), null, true
@@ -39,5 +44,5 @@ $$;
 select code, created_at
 from public.invites
 where is_bootstrap
-  and used_by is null
+  and used_at is null
 order by created_at;

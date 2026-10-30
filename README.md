@@ -34,10 +34,14 @@ signup form report that sign-in is not configured instead of crashing.
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
    no real code is ever committed to this repository.
-4. Auth → URL Configuration → add `<your-url>/auth/callback` to **Redirect
-   URLs** (e.g. `http://localhost:3000/auth/callback`). Magic links will not
-   come back to the app without this.
-5. Copy the project URL and **anon** key into `.env.local`. Do not add a
+4. Auth → URL Configuration → add **both** `<your-url>/auth/confirm` and
+   `<your-url>/auth/callback` to **Redirect URLs**. Magic links will not come
+   back to the app without this.
+5. Auth → Email Templates → **Magic Link**, replace the link with the
+   token-hash form (see "Sign-in routes" below). If you leave the stock
+   template, the `/auth/callback` route handles it — that is the development
+   path.
+6. Copy the project URL and **anon** key into `.env.local`. Do not add a
    service_role key — see "Secrets" below.
 
 These migrations have **not** been run against any project by the assistant.
@@ -68,30 +72,64 @@ The app cannot create bootstrap codes at all: it has no INSERT policy on
 
 ## How sign-up works
 
-1. `/signup` — the person enters an invite code and email. A server action
-   rate-limits the attempt, checks the code with `invite_is_redeemable()` and
-   sends a magic link. The code is **not** consumed yet; it rides along in auth
-   metadata (`invite_code`).
-2. The email link lands on `/auth/callback`, which exchanges the code for a
-   session.
-3. With a session and no profile row, the callback calls `redeem_invite()`. It
-   claims the code with a single atomic statement —
-   `update … set used_by = auth.uid() where code = … and used_by is null
+`/signup` has two modes, switched by a segmented control at the top:
+
+| Mode | Fields | Supabase call |
+|---|---|---|
+| **Join with a code** | invite code + email | `signInWithOtp` with `shouldCreateUser: true` and `invite_code` in metadata |
+| **Sign in** | email only | `signInWithOtp` with `shouldCreateUser: false` |
+
+Sign-in mode never creates an account, and its response is identical whether or
+not the address has one — an unknown address gets the same "check your inbox"
+as a real member, so the form cannot be used to enumerate members.
+
+Joining:
+
+1. The server action rate-limits the attempt, checks the code with
+   `invite_is_redeemable()` and sends a magic link. The code is **not**
+   consumed yet; it rides along in auth metadata (`invite_code`).
+2. The email link lands on a sign-in route (below), which proves the person
+   owns the address.
+3. With a session and no profile row, `redeem_invite()` claims the code with a
+   single atomic statement —
+   `update … set used_by = auth.uid() where code = … and used_at is null
    returning …` — then creates the profile and issues three new codes. There is
    no read-then-write window, so two simultaneous callers cannot both win. A
    caller who already has a profile gets `already_member` and the whole
    transaction rolls back, claim included — nothing is released by hand.
 4. If redemption fails the session is signed out and the person lands back on
    `/signup` with a message they can act on.
-5. `src/middleware.ts` sends signed-out visitors to `/signup` (preserving
-   `?next=`) and anyone without a profile to `/signup?error=invite_required`.
+5. `src/proxy.ts` sends signed-out visitors to `/signup` (preserving `?next=`)
+   and anyone without a profile to `/signup?error=invite_required`.
+
+### Sign-in routes
+
+| Route | Flow | Used by |
+|---|---|---|
+| `/auth/confirm?token_hash=…&type=email` | `verifyOtp` — token hash never reaches the browser | production, custom email template |
+| `/auth/callback?code=…` | `exchangeCodeForSession` — PKCE | development, and Supabase's stock template |
+
+Both call the same `finishSignIn()` helper in `src/lib/auth/finish-sign-in.ts`,
+so onboarding behaviour cannot drift between them.
+
+For the token-hash flow, set the Magic Link template body link to:
+
+```
+{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email
+```
 
 ### Rate limits
 
 | Bucket | Limit | Window |
 |---|---|---|
-| per IP (`x-forwarded-for`, first entry) | 10 attempts | 1 hour |
-| per email | 5 attempts | 1 hour |
+| per IP | 10 attempts | 1 hour |
+| per email | 10 attempts | 1 hour |
+
+The client IP comes from `x-vercel-forwarded-for` first, then `x-real-ip`.
+`x-forwarded-for` is deliberately **not** trusted: it is client-spoofable,
+which would let an attacker reset their own bucket by rewriting a header.
+Without either header (local dev) every attempt shares one `unknown` bucket
+rather than skipping the limit.
 
 The server computes `hmac_sha256(RATE_LIMIT_PEPPER, ip_or_email)` and sends
 only that digest to `check_rate_limit(bucket, key_hash, limit, seconds)`. The
@@ -124,9 +162,9 @@ rollback;
 
 | File | Covers | How to run |
 |---|---|---|
-| `01_redeem_invite_test.sql` | valid code, `OHUN-XXXX-XXXX-XXXX` format, issued codes are not bootstrap, no admin auto-promotion, second claim matches zero rows, `already_member` on retry, already-used, unknown code | SQL editor inside `begin; … rollback;` |
+| `01_redeem_invite_test.sql` | valid code, issued codes match the app regex, `generate_invite_code()` output matches it over 20 samples, issued codes are not bootstrap, no admin auto-promotion, second claim matches zero rows, `already_member` on retry, already-used, unknown code (15 assertions) | SQL editor inside `begin; … rollback;` |
 | `02_redeem_invite_race_test.sql` | two sessions racing one code: exactly one wins | **Not** in the SQL editor — needs `dblink` and committed fixtures. Use `supabase test db` (Docker) or `psql`. |
-| `03_rls_and_grants_test.sql` | anon cannot read invites/profiles/attempts; anon and authenticated cannot call `generate_invite_code` or `cleanup_rate_limit_rows`; a user cannot set `is_admin`; a user cannot read another user's invites; `is_member()` | SQL editor inside `begin; … rollback;` — **must** be transactional, it uses `set local role` |
+| `03_rls_and_grants_test.sql` | anon cannot read invites/profiles/attempts; anon and authenticated cannot call `generate_invite_code` or `cleanup_rate_limit_rows`; a user cannot set `is_admin` **or** `invited_by`; a user cannot read another user's invites; `is_member()` (14 assertions) | SQL editor inside `begin; … rollback;` — **must** be transactional, it uses `set local role` |
 
 **Race check by hand**, if you would rather not use dblink. Two terminals, same
 instant:
@@ -174,9 +212,11 @@ Still stubbed, by design:
 ```
 src/app/(shell)/          feed + placeholder tabs, inside the nav shell
 src/app/settings/         Settings, outside the shell (no nav)
-src/app/signup/           signup page and its server action
-src/app/auth/callback/    magic-link exchange + invite redemption
+src/app/signup/           signup page and its server action (join + sign in)
+src/app/auth/confirm/     token-hash sign-in (production)
+src/app/auth/callback/    PKCE sign-in (development)
 src/components/ui/        shadcn/ui primitives mapped to our tokens
+src/lib/auth/             shared post-verification onboarding
 src/lib/supabase/         browser, server and session-refresh clients
 src/lib/rate-limit.ts     HMAC pseudonymisation of IP and email
 src/lib/auth-messages.ts  shared copy for signup errors

@@ -4,17 +4,11 @@ import { SignupArt } from "@/components/signup/signup-art";
 import { SignupForm } from "@/components/signup/signup-form";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/auth/finish-sign-in";
 
 export const metadata: Metadata = {
   title: "Sign up — Ohun",
 };
-
-function safeNext(value: string | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return "/feed";
-  }
-  return value;
-}
 
 export default async function SignupPage({
   searchParams,

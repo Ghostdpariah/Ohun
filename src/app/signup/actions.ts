@@ -6,23 +6,28 @@ import { isRateLimitConfigured, isSupabaseConfigured, siteUrl } from "@/lib/env"
 import { pseudonymise } from "@/lib/rate-limit";
 import { SIGNUP_ERRORS } from "@/lib/auth-messages";
 
+export type SignupMode = "join" | "signin";
+
 export type SignupState =
   | { status: "idle" }
-  | { status: "sent"; email: string }
+  | { status: "sent"; email: string; mode: SignupMode }
   | {
       status: "error";
       title?: string;
       message: string;
       field?: "code" | "email";
+      mode: SignupMode;
     };
 
-const CODE_PATTERN = /^OHUN-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+/** Must match generate_invite_code(): OHUN-XXXX-XXXX-XXXX, 12 unambiguous chars. */
+const CODE_PATTERN = /^OHUN(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Deliberately loose enough for a shared campus network, tight enough that
-// guessing a 16-character code is hopeless: 10/hour per IP, 5/hour per email.
+// 10/hour per IP (shared campus NAT) and 10/hour per email. Counting only
+// failed code checks was the alternative; a flat 10 is simpler and still
+// makes guessing a 12-character code hopeless.
 const IP_LIMIT = 10;
-const EMAIL_LIMIT = 5;
+const EMAIL_LIMIT = 10;
 const WINDOW_SECONDS = 60 * 60;
 
 /**
@@ -36,6 +41,9 @@ export async function requestSignInLink(
   _previous: SignupState,
   formData: FormData,
 ): Promise<SignupState> {
+  const mode: SignupMode =
+    formData.get("mode") === "signin" ? "signin" : "join";
+
   const code = String(formData.get("code") ?? "")
     .trim()
     .toUpperCase();
@@ -43,9 +51,10 @@ export async function requestSignInLink(
     .trim()
     .toLowerCase();
 
-  if (!CODE_PATTERN.test(code)) {
+  if (mode === "join" && !CODE_PATTERN.test(code)) {
     return {
       status: "error",
+      mode,
       field: "code",
       message: "Codes look like OHUN-4F7K-2M9Q-X3T7.",
     };
@@ -54,6 +63,7 @@ export async function requestSignInLink(
   if (!EMAIL_PATTERN.test(email) || email.length > 254) {
     return {
       status: "error",
+      mode,
       field: "email",
       message: "Enter a valid email address.",
     };
@@ -62,6 +72,7 @@ export async function requestSignInLink(
   if (!isSupabaseConfigured() || !isRateLimitConfigured()) {
     return {
       status: "error",
+      mode,
       title: SIGNUP_ERRORS.not_configured.title,
       message: SIGNUP_ERRORS.not_configured.body,
     };
@@ -90,66 +101,88 @@ export async function requestSignInLink(
   if (ipAttempt.error || emailAttempt.error) {
     return {
       status: "error",
-      message: "We could not check that code just now. Try again in a moment.",
+      mode,
+      message: "We could not check that just now. Try again in a moment.",
     };
   }
 
   if (ipAttempt.data === false || emailAttempt.data === false) {
     return {
       status: "error",
+      mode,
       title: SIGNUP_ERRORS.rate_limited.title,
       message: SIGNUP_ERRORS.rate_limited.body,
     };
   }
 
-  // Existence and unused-ness only; the code is not consumed here.
-  const { data: redeemable, error: checkError } = await supabase.rpc(
-    "invite_is_redeemable",
-    { p_code: code },
-  );
+  // Joining is the only path that consumes a code, and it is not consumed here.
+  if (mode === "join") {
+    const { data: redeemable, error: checkError } = await supabase.rpc(
+      "invite_is_redeemable",
+      { p_code: code },
+    );
 
-  if (checkError) {
-    return {
-      status: "error",
-      message: "We could not check that code just now. Try again in a moment.",
-    };
+    if (checkError) {
+      return {
+        status: "error",
+        mode,
+        message: "We could not check that code just now. Try again in a moment.",
+      };
+    }
+
+    if (!redeemable) {
+      return { status: "error", mode, field: "code", message: INVITE_UNAVAILABLE };
+    }
   }
 
-  if (!redeemable) {
-    return { status: "error", field: "code", message: INVITE_UNAVAILABLE };
-  }
-
-  // The code rides along in auth metadata so the callback can redeem it once
-  // the email is verified. It is untrusted input there and is re-validated.
+  // The code rides along in auth metadata so the confirm/callback route can
+  // redeem it once the email is verified. It is untrusted input there.
   const origin = siteUrl(requestHeaders.get("origin") ?? undefined);
   const { error: sendError } = await supabase.auth.signInWithOtp({
     email,
     options: {
+      // Joining creates the auth user; signing in must never do so.
+      shouldCreateUser: mode === "join",
       emailRedirectTo: `${origin}/auth/callback`,
-      data: { invite_code: code },
+      ...(mode === "join" ? { data: { invite_code: code } } : {}),
     },
   });
 
   if (sendError) {
+    // Existing members only: never reveal whether the address has an account.
+    // Supabase refuses with "Signups not allowed for otp" when the user does
+    // not exist, and we answer exactly as we would for a real send.
+    const unknownAccount =
+      /signups? not allowed/i.test(sendError.message) ||
+      sendError.code === "otp_disabled" ||
+      sendError.code === "user_not_found";
+
+    if (mode === "signin" && unknownAccount) {
+      return { status: "sent", email, mode };
+    }
+
     return {
       status: "error",
+      mode,
       message: "We could not send the link. Try again in a minute.",
     };
   }
 
-  return { status: "sent", email };
+  return { status: "sent", email, mode };
 }
 
 function clientIp(requestHeaders: Headers): string {
-  // Vercel sets x-forwarded-for with the client IP first, then any proxies.
-  // Taking the first entry is what keeps the bucket per-client rather than
-  // per-proxy. x-real-ip covers other hosts; "unknown" degrades to a shared
-  // bucket rather than silently skipping the limit.
-  const forwarded = requestHeaders.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
+  // Vercel sets x-vercel-forwarded-for at the edge; it cannot be spoofed by the
+  // client, unlike x-forwarded-for, so that is deliberately not consulted.
+  const vercel = requestHeaders.get("x-vercel-forwarded-for");
+  if (vercel) {
+    const first = vercel.split(",")[0]?.trim();
     if (first) return first;
   }
 
-  return requestHeaders.get("x-real-ip") ?? "unknown";
+  const real = requestHeaders.get("x-real-ip");
+  if (real) return real.trim();
+
+  // Local dev or an unrecognised proxy: one shared bucket rather than no limit.
+  return "unknown";
 }

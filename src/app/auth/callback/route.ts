@@ -1,31 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { finishSignIn, safeNext } from "@/lib/auth/finish-sign-in";
 
 /**
- * Magic-link landing point.
+ * Development path, and the fallback for Supabase's default email template.
  *
- * 1. Exchange the one-time code for a session (this is what proves the person
- *    owns the email address).
- * 2. If they already have a profile, they are done.
- * 3. Otherwise redeem the invite that was stashed in auth metadata at signup.
- *    redeem_invite() is SECURITY DEFINER and keyed on auth.uid(), so this runs
- *    with the user's own session — no service_role key involved.
- * 4. If redemption fails, sign out so the half-onboarded session cannot sit
- *    around, and send them back with a message they can act on.
+ * Exchanges the PKCE code for a session, then runs the same onboarding tail as
+ * /auth/confirm. Production uses /auth/confirm with a token hash; this route
+ * stays so the stock template keeps working without editing it.
  */
-
-const ERROR_BY_FUNCTION_MESSAGE: Record<string, string> = {
-  invite_already_used: "invite_already_used",
-  invite_not_found: "invite_not_found",
-  not_authenticated: "link_invalid",
-};
-
-function safeNext(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return "/feed";
-  }
-  return value;
-}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -53,44 +36,11 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/signup?error=link_invalid`);
   }
 
-  const { data: existingProfile } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("id", user.id)
-    .maybeSingle();
+  const result = await finishSignIn(supabase, user, next);
 
-  if (existingProfile) {
-    return NextResponse.redirect(`${origin}${next}`);
+  if (!result.ok) {
+    return NextResponse.redirect(`${origin}/signup?error=${result.errorKey}`);
   }
 
-  const inviteCode =
-    typeof user.user_metadata?.invite_code === "string"
-      ? user.user_metadata.invite_code
-      : "";
-
-  if (!inviteCode) {
-    await supabase.auth.signOut();
-    return NextResponse.redirect(`${origin}/signup?error=invite_required`);
-  }
-
-  const { error: redeemError } = await supabase.rpc("redeem_invite", {
-    p_code: inviteCode,
-  });
-
-  if (redeemError) {
-    // Lost a race with another tab or a second click: the profile exists, so
-    // this is a success, not a failure.
-    if (redeemError.message === "already_member") {
-      return NextResponse.redirect(`${origin}${next}`);
-    }
-
-    await supabase.auth.signOut();
-
-    const key =
-      ERROR_BY_FUNCTION_MESSAGE[redeemError.message] ?? "redeem_failed";
-
-    return NextResponse.redirect(`${origin}/signup?error=${key}`);
-  }
-
-  return NextResponse.redirect(`${origin}${next}`);
+  return NextResponse.redirect(`${origin}${result.path}`);
 }

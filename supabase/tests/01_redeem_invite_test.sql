@@ -13,7 +13,7 @@ create extension if not exists pgtap with schema extensions;
 
 set search_path = public, extensions;
 
-select plan(14);
+select plan(15);
 
 -- Fixtures: two verified users, one unused code.
 delete from public.invites where code in ('OHUN-TEST-TEST-TEST');
@@ -82,9 +82,24 @@ select is(
 select is(
   (select count(*)::int from public.invites
     where created_by = '11111111-1111-1111-1111-111111111111'
-      and code ~ '^OHUN-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$'),
+      and code ~ '^OHUN(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$'),
   3,
-  'issued codes are OHUN-XXXX-XXXX-XXXX over the unambiguous alphabet'
+  'issued codes match the app regex OHUN-XXXX-XXXX-XXXX'
+);
+
+-- The generator itself, independent of redemption: 20 fresh codes must all
+-- satisfy the same regex the server action validates against.
+select is(
+  (
+    select count(*)::int
+    from generate_series(1, 20) as g
+    cross join lateral (
+      select public.generate_invite_code() as candidate
+    ) as generated
+    where generated.candidate !~ '^OHUN(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$'
+  ),
+  0,
+  'generate_invite_code output always matches the app regex'
 );
 
 select is(
@@ -108,7 +123,8 @@ select ok(
 );
 
 -- The atomic claim itself: a second claim on the same code updates zero rows.
--- This is exactly what a concurrent caller sees once the row lock is released.
+-- This is exactly what a concurrent caller sees once the row lock is released,
+-- and it uses the same predicate as redeem_invite: used_at is null.
 select is(
   (
     with claimed as (
@@ -116,7 +132,7 @@ select is(
          set used_by = '22222222-2222-2222-2222-222222222222',
              used_at = now()
        where code = 'OHUN-TEST-TEST-TEST'
-         and used_by is null
+         and used_at is null
       returning 1
     )
     select count(*)::int from claimed
