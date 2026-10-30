@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { siteUrl } from "@/lib/env";
 import { finishSignIn, safeNext } from "@/lib/auth/finish-sign-in";
 
 /**
@@ -14,14 +15,9 @@ import { finishSignIn, safeNext } from "@/lib/auth/finish-sign-in";
  * client JavaScript. Everything after that is the shared onboarding tail.
  */
 
-const ALLOWED_TYPES: EmailOtpType[] = [
-  "email",
-  "magiclink",
-  "signup",
-  "recovery",
-  "invite",
-  "email_change",
-];
+// Only the two types this app issues. Recovery, invite and email_change tokens
+// are deliberately not accepted here.
+const ALLOWED_TYPES: EmailOtpType[] = ["email", "magiclink"];
 
 function parseType(value: string | null): EmailOtpType {
   return ALLOWED_TYPES.includes(value as EmailOtpType)
@@ -30,10 +26,14 @@ function parseType(value: string | null): EmailOtpType {
 }
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
   const tokenHash = searchParams.get("token_hash");
   const type = parseType(searchParams.get("type"));
   const next = safeNext(searchParams.get("next"));
+
+  // Absolute URLs come from NEXT_PUBLIC_SITE_URL, never from the request host
+  // or the Origin header — both are client-controlled.
+  const origin = siteUrl();
 
   if (!tokenHash) {
     return NextResponse.redirect(`${origin}/signup?error=link_invalid`);

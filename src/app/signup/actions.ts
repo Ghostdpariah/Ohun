@@ -2,7 +2,12 @@
 
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { isRateLimitConfigured, isSupabaseConfigured, siteUrl } from "@/lib/env";
+import {
+  isRateLimitConfigured,
+  isSiteUrlConfigured,
+  isSupabaseConfigured,
+  siteUrl,
+} from "@/lib/env";
 import { pseudonymise } from "@/lib/rate-limit";
 import { SIGNUP_ERRORS } from "@/lib/auth-messages";
 
@@ -69,7 +74,11 @@ export async function requestSignInLink(
     };
   }
 
-  if (!isSupabaseConfigured() || !isRateLimitConfigured()) {
+  if (
+    !isSupabaseConfigured() ||
+    !isRateLimitConfigured() ||
+    !isSiteUrlConfigured()
+  ) {
     return {
       status: "error",
       mode,
@@ -137,7 +146,11 @@ export async function requestSignInLink(
 
   // The code rides along in auth metadata so the confirm/callback route can
   // redeem it once the email is verified. It is untrusted input there.
-  const origin = siteUrl(requestHeaders.get("origin") ?? undefined);
+  //
+  // The redirect target comes from NEXT_PUBLIC_SITE_URL and nowhere else. The
+  // Origin header is never consulted: it is client-controlled, and honouring
+  // it would let someone redirect the magic link — and its token — elsewhere.
+  const origin = siteUrl();
   const { error: sendError } = await supabase.auth.signInWithOtp({
     email,
     options: {

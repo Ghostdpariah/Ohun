@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { siteUrl } from "@/lib/env";
 import { finishSignIn, safeNext } from "@/lib/auth/finish-sign-in";
 
 /**
@@ -11,9 +12,13 @@ import { finishSignIn, safeNext } from "@/lib/auth/finish-sign-in";
  */
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const next = safeNext(searchParams.get("next"));
+
+  // Absolute URLs come from NEXT_PUBLIC_SITE_URL, never from the request host
+  // or the Origin header — both are client-controlled.
+  const origin = siteUrl();
 
   if (!code) {
     return NextResponse.redirect(`${origin}/signup?error=link_invalid`);

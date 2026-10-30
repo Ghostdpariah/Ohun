@@ -30,6 +30,7 @@ signup form report that sign-in is not configured instead of crashing.
    | `supabase/migrations/0001_profiles_invites.sql` | profiles, invites, code generator, RLS |
    | `supabase/migrations/0002_redeem_invite.sql` | `invite_is_redeemable()`, `redeem_invite()` |
    | `supabase/migrations/0003_signup_rate_limit.sql` | `signup_attempts`, `check_rate_limit()`, cleanup |
+   | `supabase/migrations/0004_default_privileges.sql` | strips blanket grants from future tables and sequences |
 
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
@@ -41,8 +42,10 @@ signup form report that sign-in is not configured instead of crashing.
    token-hash form (see "Sign-in routes" below). If you leave the stock
    template, the `/auth/callback` route handles it — that is the development
    path.
-6. Copy the project URL and **anon** key into `.env.local`. Do not add a
-   service_role key — see "Secrets" below.
+6. Copy the project URL and **anon** key into `.env.local`, set
+   `NEXT_PUBLIC_SITE_URL` to your base URL, and generate a pepper with
+   `openssl rand -hex 32`. Do not add a service_role key — see "Secrets"
+   below.
 
 These migrations have **not** been run against any project by the assistant.
 Review them, then run them yourself.
@@ -111,6 +114,13 @@ Joining:
 
 Both call the same `finishSignIn()` helper in `src/lib/auth/finish-sign-in.ts`,
 so onboarding behaviour cannot drift between them.
+
+Every absolute URL in the app — the magic-link redirect and every redirect out
+of these two routes — is built from `NEXT_PUBLIC_SITE_URL` and nothing else.
+The Origin header and the request host are never consulted: both are
+client-controlled, so trusting either would turn sign-in into an open redirect
+that hands the token to another domain. `verifyOtp` accepts only `email` and
+`magiclink` token types; recovery, invite and email_change tokens are rejected.
 
 For the token-hash flow, set the Magic Link template body link to:
 
@@ -182,7 +192,7 @@ wait
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | `.env.local`, inlined into the bundle | public |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `.env.local`, inlined into the bundle | public — protected by RLS |
-| `RATE_LIMIT_PEPPER` | `.env.local`, server only | server process only — never in a bundle, never in the database |
+| `RATE_LIMIT_PEPPER` | `.env.local`, server only, **min 32 chars** | server process only — never in a bundle, never in the database |
 | `SUPABASE_SERVICE_ROLE_KEY` | **not used anywhere** | nobody |
 
 There is no service_role key in this app. Everything privileged is a
@@ -239,6 +249,9 @@ supabase/tests/           pgTAP suites
   column grants decide *which columns*. `authenticated` may update only
   `display_name` and `photo_url` on their own profile, which is what makes
   `is_admin` unsettable from the client.
+- `0004_default_privileges.sql` revokes the blanket `anon`/`authenticated`
+  grants that Supabase applies to new objects in `public`. Tables created from
+  M2 onwards start with no privileges and must be granted deliberately.
 
 ## Theming rules
 
