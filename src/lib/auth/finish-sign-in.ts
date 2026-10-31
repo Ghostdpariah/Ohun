@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { logDevError } from "@/lib/log";
 
 /**
  * Shared tail of both sign-in routes: /auth/confirm (token-hash, production)
@@ -90,6 +91,9 @@ export async function finishSignIn(
     if (redeemError.message === "already_member") {
       return { ok: true, path: next };
     }
+
+    // Dev only, and only the error shape — never the invite code.
+    logDevError("redeem_invite", redeemError);
 
     // Never leave a half-onboarded session sitting around.
     await supabase.auth.signOut();

@@ -175,4 +175,10 @@ select throws_ok(
   'unknown code is rejected'
 );
 
+-- invites.used_by is DEFERRABLE INITIALLY DEFERRED (0005) because the claim
+-- runs before the profile exists. Force the check now, inside the transaction,
+-- so a broken reference fails this test instead of going unnoticed until the
+-- rollback discards it.
+set constraints all immediate;
+
 select * from finish();

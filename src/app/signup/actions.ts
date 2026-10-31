@@ -9,6 +9,7 @@ import {
   siteUrl,
 } from "@/lib/env";
 import { pseudonymise } from "@/lib/rate-limit";
+import { logDevError } from "@/lib/log";
 import { SIGNUP_ERRORS } from "@/lib/auth-messages";
 
 export type SignupMode = "join" | "signin";
@@ -163,6 +164,19 @@ export async function requestSignInLink(
   });
 
   if (sendError) {
+    // Dev only, and only the error shape — never the email or the code.
+    logDevError("signInWithOtp", sendError);
+
+    // Supabase's own email throttle, distinct from ours: the person asked for
+    // another link too soon.
+    if (sendError.code === "over_email_send_rate_limit") {
+      return {
+        status: "error",
+        mode,
+        message: "Please wait a minute before asking for another link.",
+      };
+    }
+
     // Existing members only: never reveal whether the address has an account.
     // Supabase refuses with "Signups not allowed for otp" when the user does
     // not exist, and we answer exactly as we would for a real send.
