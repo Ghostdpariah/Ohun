@@ -31,6 +31,8 @@ signup form report that sign-in is not configured instead of crashing.
    | `supabase/migrations/0002_redeem_invite.sql` | `invite_is_redeemable()`, `redeem_invite()` |
    | `supabase/migrations/0003_signup_rate_limit.sql` | `signup_attempts`, `check_rate_limit()`, cleanup |
    | `supabase/migrations/0004_default_privileges.sql` | strips blanket grants from future tables and sequences |
+   | `supabase/migrations/0005_defer_invites_used_by_fk.sql` | defers `invites_used_by_fkey` so the claim can precede the profile |
+   | `supabase/migrations/0006_profile_taste.sql` | taste columns, `pinned_songs`, RLS via `is_member()` |
 
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
@@ -208,24 +210,46 @@ app shell with bottom nav and persistent mini-player, feed and settings.
 
 **M1 — done.** Invite-code sign-up, magic-link auth, RLS, sessions, avatars.
 
+**M2 — done.** Taste profile: display name, three pinned songs, genre and
+intent chips, photo-visibility setting. Every control is a form posting to a
+server action; there is no optimistic UI, so the page always shows what the
+database holds.
+
+| Piece | Where |
+|---|---|
+| Vocabulary (genres, intents, limits) | `src/lib/profile/constants.ts` — mirrors the check constraints in 0006 |
+| Server-side parsing | `src/lib/profile/validate.ts` |
+| Server actions | `src/app/(shell)/profile/actions.ts` |
+| Profile screen | `src/app/(shell)/profile/page.tsx` |
+
+Photo visibility is **stored only** in M2 — nothing reads it yet. "Open to
+something more" is likewise stored but not yet filtered; the both-agree rule
+lands with matching in M4.
+
+A profile created in the last 10 minutes that still carries the generated name
+("New listener") opens with the name editor already expanded, so people set
+their own name before anyone else can see them.
+
 Still stubbed, by design:
 
 | Thing | Lands in |
 |---|---|
-| Chart / Matches / Profile screens (placeholder routes today) | M4–M6 |
+| Chart / Matches screens (placeholder routes today) | M4–M6 |
 | Genre chips filter the feed (selection is visual only) | M3 |
 | Audio, save, play counts, search | M3 |
-| Photo visibility, blocked people, terms screens | M2, M5 |
+| Blocked people, terms screens | M5 |
 
 ## Structure
 
 ```
-src/app/(shell)/          feed + placeholder tabs, inside the nav shell
+src/app/(shell)/          feed, profile + placeholder tabs, inside the nav shell
 src/app/settings/         Settings, outside the shell (no nav)
 src/app/signup/           signup page and its server action (join + sign in)
 src/app/auth/confirm/     token-hash sign-in (production)
 src/app/auth/callback/    PKCE sign-in (development)
 src/components/ui/        shadcn/ui primitives mapped to our tokens
+src/components/profile/   identity card, pinned songs, chips, privacy note
+src/lib/profile/          vocabulary, validation, queries
 src/lib/auth/             shared post-verification onboarding
 src/lib/supabase/         browser, server and session-refresh clients
 src/lib/rate-limit.ts     HMAC pseudonymisation of IP and email

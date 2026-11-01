@@ -1,57 +1,60 @@
-import { Avatar } from "@/components/avatar";
-import { isSupabaseConfigured } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { SlidersHorizontal } from "lucide-react";
+import { IdentityCard } from "@/components/profile/identity-card";
+import { PhotoVisibilitySelector } from "@/components/profile/photo-visibility";
+import { PinnedSongs } from "@/components/profile/pinned-songs";
+import { PrivacyNote } from "@/components/profile/privacy-note";
+import { TasteChips } from "@/components/profile/taste-chips";
+import { MAX_PINNED_SONGS } from "@/lib/profile/constants";
+import { getProfilePageData, isFreshProfile } from "@/lib/profile/queries";
 
-/**
- * Placeholder profile. M2 replaces this with the taste profile screen; for now
- * it proves the session works and that the avatar falls back to an initial.
- */
 export default async function ProfilePage() {
-  if (!isSupabaseConfigured()) {
-    return (
-      <div className="px-5 pt-8">
-        <h1 className="text-[22px] font-extrabold tracking-[-0.4px]">
-          Profile
-        </h1>
-        <p className="mt-2 text-sm text-muted">
-          This screen is built in M2.
-        </p>
-      </div>
-    );
-  }
+  const data = await getProfilePageData();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // The proxy already guarantees a session and a profile; this is the belt.
+  if (!data) redirect("/signup?error=invite_required");
 
-  const { data: profile } = user
-    ? await supabase
-        .from("profiles")
-        .select("display_name, photo_url")
-        .eq("id", user.id)
-        .maybeSingle()
-    : { data: null };
+  const { profile, songs } = data;
 
   return (
-    <div className="px-5 pt-8">
-      <h1 className="text-[22px] font-extrabold tracking-[-0.4px]">Profile</h1>
+    <div className="px-5 pb-6">
+      <header className="flex h-16 items-center justify-between pt-3">
+        <h1 className="text-[26px] font-extrabold tracking-[-0.5px]">
+          Your taste
+        </h1>
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
+        >
+          <SlidersHorizontal aria-hidden="true" size={22} strokeWidth={2} />
+        </Link>
+      </header>
 
-      <div className="mt-6 flex items-center gap-3">
-        <Avatar
-          name={profile?.display_name}
-          src={profile?.photo_url}
-          size={56}
-        />
-        <div className="min-w-0">
-          <p className="truncate text-base font-bold">
-            {profile?.display_name ?? "New listener"}
-          </p>
-          <p className="text-[13px] text-muted">
-            You’re in. Taste and settings arrive in M2.
-          </p>
-        </div>
+      <IdentityCard
+        displayName={profile.display_name}
+        photoUrl={profile.photo_url}
+        startEditing={isFreshProfile(profile)}
+      />
+
+      <div className="mt-6 flex items-baseline justify-between">
+        <h2 className="text-lg font-extrabold">Your 3 songs</h2>
+        <span className="text-[13px] text-muted">
+          {songs.length} of {MAX_PINNED_SONGS}
+        </span>
       </div>
+      <p className="mt-0.5 text-[13px] text-muted">
+        Pin the songs that say the most about you.
+      </p>
+
+      <PinnedSongs songs={songs} />
+
+      <TasteChips genres={profile.genres} intents={profile.intents} />
+
+      <PhotoVisibilitySelector value={profile.photo_visibility} />
+
+      <PrivacyNote />
     </div>
   );
 }

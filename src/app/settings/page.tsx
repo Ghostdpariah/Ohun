@@ -2,37 +2,66 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/app/settings/actions";
+import { getPhotoVisibility } from "@/lib/profile/queries";
+import { PHOTO_VISIBILITY_LABELS } from "@/lib/profile/constants";
 
-type Row = { label: string; value?: string };
+type Row = { label: string; value?: string; href?: string };
 
-const PRIVACY_ROWS: Row[] = [
-  { label: "Who can see my photo", value: "Matches only" },
-  { label: "Blocked people" },
+const ABOUT_ROWS: Row[] = [
+  { label: "Upload terms" },
+  { label: "Privacy policy" },
 ];
 
-const ABOUT_ROWS: Row[] = [{ label: "Upload terms" }, { label: "Privacy policy" }];
-
-function SettingsRow({ label, value }: Row) {
-  return (
-    <button
-      type="button"
-      className="flex h-14 w-full items-center gap-2 border-b border-border text-left text-[15px] font-bold"
-    >
+function SettingsRow({ label, value, href }: Row) {
+  const body = (
+    <>
       <span className="flex-1">{label}</span>
       {value ? (
         <span className="text-sm font-medium text-muted">{value}</span>
       ) : null}
       <ChevronRight aria-hidden="true" size={18} className="text-muted" />
+    </>
+  );
+
+  const className =
+    "flex h-14 w-full items-center gap-2 border-b border-border text-left text-[15px] font-bold";
+
+  // Rows with a destination are links; the rest stay inert placeholders.
+  if (href) {
+    return (
+      <Link href={href} className={className}>
+        {body}
+      </Link>
+    );
+  }
+
+  return (
+    <button type="button" className={className}>
+      {body}
     </button>
   );
 }
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  // The photo-visibility setting lives on the profile screen; this row reports
+  // the stored value and takes you there.
+  const photoVisibility = await getPhotoVisibility();
+
+  const privacyRows: Row[] = [
+    {
+      label: "Who can see my photo",
+      value: PHOTO_VISIBILITY_LABELS[photoVisibility],
+      href: "/profile",
+    },
+    // Blocked people is still a stub — it lands in M5.
+    { label: "Blocked people" },
+  ];
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-bg px-5 pb-10">
       <header className="flex h-[72px] items-center gap-3 pt-3">
         <Link
-          href="/feed"
+          href="/profile"
           aria-label="Back"
           className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
         >
@@ -52,7 +81,7 @@ export default function SettingsPage() {
       </p>
 
       <h2 className="mb-1 mt-7 text-lg font-extrabold">Privacy and safety</h2>
-      {PRIVACY_ROWS.map((row) => (
+      {privacyRows.map((row) => (
         <SettingsRow key={row.label} {...row} />
       ))}
 
