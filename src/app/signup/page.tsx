@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { DatabaseError } from "@/components/database-error";
 import { SignupArt } from "@/components/signup/signup-art";
 import { SignupForm } from "@/components/signup/signup-form";
 import { isSupabaseConfigured } from "@/lib/env";
-import { logDevError } from "@/lib/log";
+import { logServerError } from "@/lib/log";
+import { selectList } from "@/lib/schema-contract";
 import { createClient } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/auth/finish-sign-in";
 
@@ -33,23 +35,35 @@ export default async function SignupPage({
       // straight back here from the proxy, forever.
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("id")
+        .select(selectList("profiles"))
         .eq("id", user.id)
         .maybeSingle();
 
       if (profileError) {
-        // Dev only, and only the error shape — never the email.
-        logDevError("signup:profile-lookup", profileError);
-      }
+        // A failed lookup is not an absent profile. Signing out here would
+        // punish the person for a schema fault, so log it and surface the
+        // error instead — in development with its code and message.
+        logServerError("signup:profiles", profileError);
 
-      if (!profileError && profile) {
+        if (process.env.NODE_ENV !== "production") {
+          return (
+            <DatabaseError
+              table="profiles"
+              error={{
+                code: profileError.code ?? "unknown",
+                message: profileError.message ?? "no message",
+              }}
+            />
+          );
+        }
+      } else if (profile) {
         redirect(safeNext(next));
+      } else {
+        // Signed in but not a member. Signing out has to happen where cookies
+        // are writable, so hand off to the route handler rather than calling
+        // signOut() here, where it would silently fail to clear the session.
+        redirect("/auth/sign-out");
       }
-
-      // Signed in but not a member. Signing out has to happen where cookies are
-      // writable, so hand off to the route handler rather than calling
-      // signOut() here, where it would silently fail to clear the session.
-      redirect("/auth/sign-out");
     }
   }
 

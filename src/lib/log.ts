@@ -22,3 +22,19 @@ export function logDevError(scope: string, error: LoggableError): void {
     message: error.message ?? null,
   });
 }
+
+/**
+ * Always logs, in every environment.
+ *
+ * Used where a failure must not disappear: a lookup that errored is not the
+ * same as a lookup that found nothing, and treating them alike is how a broken
+ * schema turns into "you are not a member". Same fields as above — code,
+ * status, message — never a row payload.
+ */
+export function logServerError(scope: string, error: LoggableError): void {
+  console.error(`[${scope}]`, {
+    code: error.code ?? null,
+    status: error.status ?? null,
+    message: error.message ?? null,
+  });
+}

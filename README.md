@@ -263,7 +263,9 @@ src/app/auth/callback/    PKCE sign-in (development)
 src/components/ui/        shadcn/ui primitives mapped to our tokens
 src/components/profile/   identity card, pinned songs, chips, privacy note
 src/lib/profile/          vocabulary, validation, queries
+src/lib/schema-contract.ts  every table and column the app touches
 src/lib/auth/             shared post-verification onboarding
+scripts/check-schema.mjs  verifies the contract against the database
 src/lib/supabase/         browser, server and session-refresh clients
 src/lib/rate-limit.ts     HMAC pseudonymisation of IP and email
 src/lib/auth-messages.ts  shared copy for signup errors
@@ -271,6 +273,74 @@ src/proxy.ts              route guards (Next 16 renamed middleware -> proxy)
 supabase/migrations/      schema, RLS, functions
 supabase/tests/           pgTAP suites
 ```
+
+## Schema contract
+
+`src/lib/schema-contract.ts` lists every table and column the app reads or
+writes. Queries build their select list from it (`selectList("profiles")`)
+rather than an inline string, so a renamed column fails in one obvious place
+instead of silently returning `null`.
+
+```bash
+npm run check:schema
+```
+
+The script uses only the **anon key** — the same credential the browser gets —
+and asks PostgREST for every listed column with `limit 0`:
+
+| Response | Meaning |
+|---|---|
+| `200` | columns exist (rows are irrelevant; RLS may return none) |
+| `400` + `42703` | a listed column does not exist — printed by name, exit 1 |
+| `401` / `403` | table is protected from anon — acceptable, not verified |
+
+Exit code is `1` if anything is missing or unreachable, `2` if the env vars are
+absent. Tables the anon key cannot read (e.g. `pinned_songs`) are reported as
+unverified rather than failed — the check is a safety net, not an audit.
+
+## Schema inventory
+
+Everything the code touches, and where it is created.
+
+### Tables
+
+| Table | Columns | Migration |
+|---|---|---|
+| `profiles` | `id`, `display_name`, `photo_url`, `is_admin`, `invited_by`, `created_at` | 0001 |
+| | `genres`, `intents`, `photo_visibility` | 0006 |
+| | `display_name_set` | 0007 |
+| `invites` | `id`, `code`, `created_by`, `used_by`, `used_at`, `is_bootstrap`, `created_at` | 0001 |
+| `signup_attempts` | `bucket`, `key_hash`, `window_start`, `attempts` | 0003 |
+| `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist`, `created_at` | 0006 |
+
+### Functions
+
+| Function | Kind | Migration |
+|---|---|---|
+| `generate_invite_code()` | SECURITY DEFINER | 0001 |
+| `is_member()` | SECURITY DEFINER | 0001 |
+| `invite_is_redeemable(text)` | SECURITY DEFINER | 0002 |
+| `redeem_invite(text)` | SECURITY DEFINER | 0002 |
+| `check_rate_limit(text,text,int,int)` | SECURITY DEFINER | 0003 |
+| `cleanup_rate_limit_rows(interval)` | SECURITY DEFINER | 0003 |
+| `mark_display_name_set()` | SECURITY DEFINER, trigger | 0007 |
+
+### Policies
+
+| Table | Policy | Migration |
+|---|---|---|
+| `profiles` | `profiles_select_own`, `profiles_update_own` | 0001 |
+| `invites` | `invites_select_own` | 0001 |
+| `pinned_songs` | `pinned_songs_select_own`, `_insert_own`, `_update_own`, `_delete_own` | 0006 |
+
+### What the app reads and writes
+
+| Table | Read by the app | Written by the app |
+|---|---|---|
+| `profiles` | all columns in the contract (proxy, signup, profile, settings) | `display_name`, `genres`, `intents`, `photo_visibility` |
+| `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist` | `user_id`, `position`, `title`, `artist` |
+| `invites` | via `invite_is_redeemable()` only | via `redeem_invite()` only |
+| `signup_attempts` | via `check_rate_limit()` only | via `check_rate_limit()` only |
 
 ## Database conventions
 
@@ -282,6 +352,12 @@ supabase/tests/           pgTAP suites
   grants. Current set: `is_member`, `generate_invite_code`,
   `invite_is_redeemable`, `redeem_invite`, `check_rate_limit`,
   `cleanup_rate_limit_rows`.
+- A failed lookup is never treated as "no row". `getProfilePageData()` and
+  `getPhotoVisibility()` return `{ status: "error", table, error }` separately
+  from `{ status: "no-profile" }`; pages render `<DatabaseError>` (code and
+  message in development, generic in production) and the server log always
+  carries the SQLSTATE. The proxy passes the request through on error rather
+  than signing someone out over a schema fault.
 - Row access and column access are separate layers. RLS decides *which rows*;
   column grants decide *which columns*. `authenticated` may update only
   `display_name`, `photo_url`, `genres`, `intents` and `photo_visibility` on

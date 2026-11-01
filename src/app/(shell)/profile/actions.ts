@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { logDevError } from "@/lib/log";
+import { selectList } from "@/lib/schema-contract";
 import { MAX_PINNED_SONGS } from "@/lib/profile/constants";
 import {
   PROFILE_ERROR_MESSAGES,
@@ -122,11 +123,13 @@ export async function addPinnedSong(
 
   const { data: existing } = await supabase
     .from("pinned_songs")
-    .select("position")
+    .select(selectList("pinned_songs"))
     .eq("user_id", user.id);
 
   const taken = new Set(
-    ((existing ?? []) as { position: number }[]).map((row) => row.position),
+    ((existing ?? []) as unknown as { position: number }[]).map(
+      (row) => row.position,
+    ),
   );
 
   if (taken.size >= MAX_PINNED_SONGS) {
@@ -188,7 +191,7 @@ export async function replacePinnedSong(
     })
     .eq("user_id", userId)
     .eq("position", position.value)
-    .select("id");
+    .select(selectList("pinned_songs"));
 
   if (error) {
     logDevError("replacePinnedSong", error);
@@ -240,7 +243,7 @@ export async function toggleGenre(formData: FormData): Promise<void> {
   const supabase = await createClient();
   const { data, error: readError } = await supabase
     .from("profiles")
-    .select("genres")
+    .select(selectList("profiles"))
     .eq("id", userId)
     .maybeSingle();
 
@@ -281,7 +284,7 @@ export async function toggleIntent(formData: FormData): Promise<void> {
   const supabase = await createClient();
   const { data, error: readError } = await supabase
     .from("profiles")
-    .select("intents")
+    .select(selectList("profiles"))
     .eq("id", userId)
     .maybeSingle();
 

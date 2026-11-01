@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { DatabaseError } from "@/components/database-error";
 import { signOut } from "@/app/settings/actions";
 import { getPhotoVisibility } from "@/lib/profile/queries";
 import { PHOTO_VISIBILITY_LABELS } from "@/lib/profile/constants";
@@ -45,12 +46,18 @@ function SettingsRow({ label, value, href }: Row) {
 export default async function SettingsPage() {
   // The photo-visibility setting lives on the profile screen; this row reports
   // the stored value and takes you there.
-  const photoVisibility = await getPhotoVisibility();
+  const visibility = await getPhotoVisibility();
+
+  if (visibility.status === "error") {
+    return (
+      <DatabaseError table={visibility.table} error={visibility.error} />
+    );
+  }
 
   const privacyRows: Row[] = [
     {
       label: "Who can see my photo",
-      value: PHOTO_VISIBILITY_LABELS[photoVisibility],
+      value: PHOTO_VISIBILITY_LABELS[visibility.value],
       href: "/profile",
     },
     // Blocked people is still a stub — it lands in M5.

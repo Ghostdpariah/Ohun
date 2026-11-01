@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
+import { DatabaseError } from "@/components/database-error";
 import { IdentityCard } from "@/components/profile/identity-card";
 import { NameStep } from "@/components/profile/name-step";
 import { PhotoVisibilitySelector } from "@/components/profile/photo-visibility";
@@ -19,15 +20,23 @@ export default async function ProfilePage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const [{ error }, data] = await Promise.all([
+  const [{ error }, result] = await Promise.all([
     searchParams,
     getProfilePageData(),
   ]);
 
-  // The proxy already guarantees a session and a profile; this is the belt.
-  if (!data) redirect("/signup?error=invite_required");
+  // A failed lookup is not a missing profile: show the fault rather than
+  // bouncing the person to /signup as if they were never invited.
+  if (result.status === "error") {
+    return <DatabaseError table={result.table} error={result.error} />;
+  }
 
-  const { profile, songs } = data;
+  // The proxy already guarantees a session and a profile; this is the belt.
+  if (result.status === "no-profile") {
+    redirect("/signup?error=invite_required");
+  }
+
+  const { profile, songs } = result.data;
   const named = profile.display_name_set;
   const banner = isProfileErrorCode(error)
     ? PROFILE_ERROR_MESSAGES[error]

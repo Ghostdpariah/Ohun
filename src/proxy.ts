@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { selectList } from "@/lib/schema-contract";
 
 /** Routes that must stay reachable without a session. */
 const PUBLIC_PREFIXES = ["/signup", "/auth"];
@@ -31,11 +32,22 @@ export async function proxy(request: NextRequest) {
 
   // Signed in but no profile row means the invite was never redeemed.
   // One primary-key lookup; the cookie-based shortcut is noted in the README.
-  const { data: profile } = await supabase!
+  const { data: profile, error: profileError } = await supabase!
     .from("profiles")
-    .select("id, display_name_set")
+    .select(selectList("profiles"))
     .eq("id", user.id)
     .maybeSingle();
+
+  if (profileError) {
+    // A failed lookup is not an absent profile. Treating it as one would sign
+    // people out over a schema fault, so let the request through and let the
+    // page render the error with its code and message.
+    console.error("[proxy:profiles]", {
+      code: profileError.code ?? null,
+      message: profileError.message ?? null,
+    });
+    return response;
+  }
 
   if (!profile) {
     return redirectTo(request, response, "/signup", pathname, "invite_required");
