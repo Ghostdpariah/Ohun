@@ -1,9 +1,14 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { logDevError } from "@/lib/log";
 import { MAX_PINNED_SONGS } from "@/lib/profile/constants";
+import {
+  PROFILE_ERROR_MESSAGES,
+  type ProfileErrorCode,
+} from "@/lib/profile/errors";
 import {
   parseDisplayName,
   parseGenre,
@@ -16,9 +21,14 @@ import {
 /**
  * Server actions for the profile editor.
  *
- * Every input is parsed server-side before it reaches Postgres, and RLS scopes
+ * Everything is parsed server-side before it reaches Postgres, and RLS scopes
  * each statement to the caller's own rows. No optimistic UI: the page is
- * revalidated after each change, so what you see is what the database holds.
+ * revalidated after each change.
+ *
+ * Two error channels:
+ *   * forms with text input use useActionState and return a message inline;
+ *   * plain toggle forms redirect back with ?error=<code>, rendered as a
+ *     banner. Neither ever falls back to "something went wrong".
  */
 
 export type FormState =
@@ -26,14 +36,26 @@ export type FormState =
   | { status: "saved" }
   | { status: "error"; message: string };
 
-const SIGNED_OUT: FormState = {
-  status: "error",
-  message: "Your session expired. Sign in again.",
-};
-const SAVE_FAILED: FormState = {
-  status: "error",
-  message: "We could not save that. Try again.",
-};
+/** Maps a Postgres error onto copy a person can act on. */
+function messageForDbError(
+  error: { code?: string | null },
+  fallback: ProfileErrorCode,
+): string {
+  switch (error.code) {
+    case "23505": // unique_violation
+      return PROFILE_ERROR_MESSAGES.slot_taken;
+    case "23514": // check_violation
+      return PROFILE_ERROR_MESSAGES.not_allowed;
+    case "42501": // insufficient_privilege
+      return PROFILE_ERROR_MESSAGES.permission;
+    default:
+      return PROFILE_ERROR_MESSAGES[fallback];
+  }
+}
+
+function failToProfile(code: ProfileErrorCode): never {
+  redirect(`/profile?error=${code}`);
+}
 
 async function currentUserId(): Promise<string | null> {
   const supabase = await createClient();
@@ -45,6 +67,9 @@ async function currentUserId(): Promise<string | null> {
 
 // ---------------------------------------------------------------------------
 // Display name
+//
+// The trigger in 0007 flips display_name_set when this column changes, so the
+// client never writes that flag and cannot mark the generated name as chosen.
 // ---------------------------------------------------------------------------
 export async function updateDisplayName(
   _previous: FormState,
@@ -57,7 +82,10 @@ export async function updateDisplayName(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return SIGNED_OUT;
+
+  if (!user) {
+    return { status: "error", message: PROFILE_ERROR_MESSAGES.session_expired };
+  }
 
   const { error } = await supabase
     .from("profiles")
@@ -66,7 +94,7 @@ export async function updateDisplayName(
 
   if (error) {
     logDevError("updateDisplayName", error);
-    return SAVE_FAILED;
+    return { status: "error", message: messageForDbError(error, "save_failed") };
   }
 
   revalidatePath("/profile");
@@ -87,7 +115,10 @@ export async function addPinnedSong(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return SIGNED_OUT;
+
+  if (!user) {
+    return { status: "error", message: PROFILE_ERROR_MESSAGES.session_expired };
+  }
 
   const { data: existing } = await supabase
     .from("pinned_songs")
@@ -98,6 +129,13 @@ export async function addPinnedSong(
     ((existing ?? []) as { position: number }[]).map((row) => row.position),
   );
 
+  if (taken.size >= MAX_PINNED_SONGS) {
+    return {
+      status: "error",
+      message: PROFILE_ERROR_MESSAGES.too_many_songs,
+    };
+  }
+
   const free = Array.from(
     { length: MAX_PINNED_SONGS },
     (_, index) => index + 1,
@@ -106,7 +144,7 @@ export async function addPinnedSong(
   if (!free) {
     return {
       status: "error",
-      message: `You already have ${MAX_PINNED_SONGS} songs pinned. Replace one instead.`,
+      message: PROFILE_ERROR_MESSAGES.too_many_songs,
     };
   }
 
@@ -119,7 +157,7 @@ export async function addPinnedSong(
 
   if (error) {
     logDevError("addPinnedSong", error);
-    return SAVE_FAILED;
+    return { status: "error", message: messageForDbError(error, "save_failed") };
   }
 
   revalidatePath("/profile");
@@ -137,10 +175,12 @@ export async function replacePinnedSong(
   if (!parsed.ok) return { status: "error", message: parsed.error };
 
   const userId = await currentUserId();
-  if (!userId) return SIGNED_OUT;
+  if (!userId) {
+    return { status: "error", message: PROFILE_ERROR_MESSAGES.session_expired };
+  }
 
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("pinned_songs")
     .update({
       title: parsed.value.title,
@@ -148,11 +188,17 @@ export async function replacePinnedSong(
       updated_at: new Date().toISOString(),
     })
     .eq("user_id", userId)
-    .eq("position", position.value);
+    .eq("position", position.value)
+    .select("id");
 
   if (error) {
     logDevError("replacePinnedSong", error);
-    return SAVE_FAILED;
+    return { status: "error", message: messageForDbError(error, "save_failed") };
+  }
+
+  // Nothing updated means the row moved or was removed in another tab.
+  if (!data || data.length === 0) {
+    return { status: "error", message: PROFILE_ERROR_MESSAGES.song_missing };
   }
 
   revalidatePath("/profile");
@@ -162,10 +208,10 @@ export async function replacePinnedSong(
 /** Plain form action: the row is identified by its slot. */
 export async function removePinnedSong(formData: FormData): Promise<void> {
   const position = parsePosition(formData.get("position"));
-  if (!position.ok) return;
+  if (!position.ok) failToProfile("not_allowed");
 
   const userId = await currentUserId();
-  if (!userId) return;
+  if (!userId) failToProfile("session_expired");
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -176,7 +222,7 @@ export async function removePinnedSong(formData: FormData): Promise<void> {
 
   if (error) {
     logDevError("removePinnedSong", error);
-    return;
+    failToProfile("save_failed");
   }
 
   revalidatePath("/profile");
@@ -187,17 +233,22 @@ export async function removePinnedSong(formData: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 export async function toggleGenre(formData: FormData): Promise<void> {
   const genre = parseGenre(formData.get("genre"));
-  if (!genre.ok) return;
+  if (!genre.ok) failToProfile("not_allowed");
 
   const userId = await currentUserId();
-  if (!userId) return;
+  if (!userId) failToProfile("session_expired");
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error: readError } = await supabase
     .from("profiles")
     .select("genres")
     .eq("id", userId)
     .maybeSingle();
+
+  if (readError) {
+    logDevError("toggleGenre:read", readError);
+    failToProfile("save_failed");
+  }
 
   const current = ((data as { genres?: string[] } | null)?.genres ?? []) as string[];
   const next = current.includes(genre.value)
@@ -211,7 +262,7 @@ export async function toggleGenre(formData: FormData): Promise<void> {
 
   if (error) {
     logDevError("toggleGenre", error);
-    return;
+    failToProfile(error.code === "23514" ? "not_allowed" : "save_failed");
   }
 
   revalidatePath("/profile");
@@ -219,17 +270,22 @@ export async function toggleGenre(formData: FormData): Promise<void> {
 
 export async function toggleIntent(formData: FormData): Promise<void> {
   const intent = parseIntent(formData.get("intent"));
-  if (!intent.ok) return;
+  if (!intent.ok) failToProfile("not_allowed");
 
   const userId = await currentUserId();
-  if (!userId) return;
+  if (!userId) failToProfile("session_expired");
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error: readError } = await supabase
     .from("profiles")
     .select("intents")
     .eq("id", userId)
     .maybeSingle();
+
+  if (readError) {
+    logDevError("toggleIntent:read", readError);
+    failToProfile("save_failed");
+  }
 
   const current = ((data as { intents?: string[] } | null)?.intents ??
     []) as string[];
@@ -244,7 +300,7 @@ export async function toggleIntent(formData: FormData): Promise<void> {
 
   if (error) {
     logDevError("toggleIntent", error);
-    return;
+    failToProfile(error.code === "23514" ? "not_allowed" : "save_failed");
   }
 
   revalidatePath("/profile");
@@ -255,10 +311,10 @@ export async function toggleIntent(formData: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 export async function setPhotoVisibility(formData: FormData): Promise<void> {
   const visibility = parsePhotoVisibility(formData.get("photo_visibility"));
-  if (!visibility.ok) return;
+  if (!visibility.ok) failToProfile("not_allowed");
 
   const userId = await currentUserId();
-  if (!userId) return;
+  if (!userId) failToProfile("session_expired");
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -268,7 +324,7 @@ export async function setPhotoVisibility(formData: FormData): Promise<void> {
 
   if (error) {
     logDevError("setPhotoVisibility", error);
-    return;
+    failToProfile(error.code === "23514" ? "not_allowed" : "save_failed");
   }
 
   revalidatePath("/profile");

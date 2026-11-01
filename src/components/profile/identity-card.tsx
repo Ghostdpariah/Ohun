@@ -1,7 +1,10 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { updateDisplayName, type FormState } from "@/app/(shell)/profile/actions";
+import {
+  updateDisplayName,
+  type FormState,
+} from "@/app/(shell)/profile/actions";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/profile/verified-badge";
 import { Button } from "@/components/ui/button";
@@ -11,18 +14,13 @@ import { MAX_DISPLAY_NAME } from "@/lib/profile/constants";
 const INITIAL: FormState = { status: "idle" };
 
 type IdentityCardProps = {
+  /** Only ever rendered once the person has chosen this name. */
   displayName: string;
   photoUrl: string | null;
-  /** Fresh profile with the generated name: open the editor immediately. */
-  startEditing: boolean;
 };
 
-export function IdentityCard({
-  displayName,
-  photoUrl,
-  startEditing,
-}: IdentityCardProps) {
-  const [editing, setEditing] = useState(startEditing);
+export function IdentityCard({ displayName, photoUrl }: IdentityCardProps) {
+  const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(
     updateDisplayName,
     INITIAL,
@@ -58,7 +56,10 @@ export function IdentityCard({
           />
 
           {state.status === "error" ? (
-            <p className="mt-1.5 text-[13px] leading-[1.4] text-danger">
+            <p
+              role="alert"
+              className="mt-1.5 text-[13px] leading-[1.4] text-danger"
+            >
               {state.message}
             </p>
           ) : null}

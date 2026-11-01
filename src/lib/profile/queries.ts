@@ -1,15 +1,13 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import {
-  DEFAULT_DISPLAY_NAME,
-  FRESH_PROFILE_WINDOW_MINUTES,
-  type PhotoVisibility,
-} from "@/lib/profile/constants";
+import type { PhotoVisibility } from "@/lib/profile/constants";
 
 export type ProfileRow = {
   id: string;
   display_name: string;
+  /** False until the person picks a name. While false, never render the name. */
+  display_name_set: boolean;
   photo_url: string | null;
   genres: string[];
   intents: string[];
@@ -48,7 +46,7 @@ export async function getProfilePageData(): Promise<ProfilePageData | null> {
     supabase
       .from("profiles")
       .select(
-        "id, display_name, photo_url, genres, intents, photo_visibility, created_at",
+        "id, display_name, display_name_set, photo_url, genres, intents, photo_visibility, created_at",
       )
       .eq("id", user.id)
       .maybeSingle(),
@@ -88,18 +86,4 @@ export async function getPhotoVisibility(): Promise<PhotoVisibility> {
   const value = (data as { photo_visibility?: string } | null)?.photo_visibility;
 
   return value === "everyone" ? "everyone" : "matches";
-}
-
-/**
- * A profile that still carries the generated name and was created minutes ago
- * is mid-onboarding: the name editor should already be open.
- */
-export function isFreshProfile(profile: ProfileRow): boolean {
-  if (profile.display_name !== DEFAULT_DISPLAY_NAME) return false;
-
-  const createdAt = new Date(profile.created_at).getTime();
-  if (Number.isNaN(createdAt)) return false;
-
-  const ageMinutes = (Date.now() - createdAt) / 60_000;
-  return ageMinutes >= 0 && ageMinutes <= FRESH_PROFILE_WINDOW_MINUTES;
 }

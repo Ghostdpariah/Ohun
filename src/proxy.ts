@@ -33,12 +33,19 @@ export async function proxy(request: NextRequest) {
   // One primary-key lookup; the cookie-based shortcut is noted in the README.
   const { data: profile } = await supabase!
     .from("profiles")
-    .select("id")
+    .select("id, display_name_set")
     .eq("id", user.id)
     .maybeSingle();
 
   if (!profile) {
     return redirectTo(request, response, "/signup", pathname, "invite_required");
+  }
+
+  // Onboarding gate: until the person has chosen a name, the profile screen is
+  // the only thing they can reach. The name generated at sign-up is derived
+  // from their email and must never be shown, so nothing else may render it.
+  if (!profile.display_name_set && pathname !== "/profile") {
+    return redirectTo(request, response, "/profile", pathname, undefined, false);
   }
 
   return response;
@@ -50,6 +57,7 @@ function redirectTo(
   pathname: string,
   from: string,
   error?: string,
+  keepNext = true,
 ) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
@@ -57,7 +65,7 @@ function redirectTo(
 
   if (error) {
     url.searchParams.set("error", error);
-  } else if (from !== "/" && from !== pathname) {
+  } else if (keepNext && from !== "/" && from !== pathname) {
     url.searchParams.set("next", `${from}${request.nextUrl.search}`);
   }
 

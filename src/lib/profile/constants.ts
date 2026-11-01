@@ -51,13 +51,6 @@ export const MAX_PINNED_SONGS = 3;
 export const MAX_DISPLAY_NAME = 40;
 export const MAX_SONG_FIELD = 80;
 
-/**
- * A profile created within this window that still carries the generated name is
- * treated as mid-onboarding: the name editor opens by itself.
- */
-export const FRESH_PROFILE_WINDOW_MINUTES = 10;
-export const DEFAULT_DISPLAY_NAME = "New listener";
-
 export function isGenre(value: unknown): value is Genre {
   return typeof value === "string" && (GENRES as readonly string[]).includes(value);
 }

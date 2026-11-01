@@ -33,6 +33,7 @@ signup form report that sign-in is not configured instead of crashing.
    | `supabase/migrations/0004_default_privileges.sql` | strips blanket grants from future tables and sequences |
    | `supabase/migrations/0005_defer_invites_used_by_fk.sql` | defers `invites_used_by_fkey` so the claim can precede the profile |
    | `supabase/migrations/0006_profile_taste.sql` | taste columns, `pinned_songs`, RLS via `is_member()` |
+   | `supabase/migrations/0007_display_name_set.sql` | `display_name_set` + trigger that flips it |
 
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
@@ -226,9 +227,21 @@ Photo visibility is **stored only** in M2 — nothing reads it yet. "Open to
 something more" is likewise stored but not yet filtered; the both-agree rule
 lands with matching in M4.
 
-A profile created in the last 10 minutes that still carries the generated name
-("New listener") opens with the name editor already expanded, so people set
-their own name before anyone else can see them.
+### First sign-in
+
+`redeem_invite()` fills `display_name` with a readable form of the email local
+part so the column is never empty. That is scaffolding, not a chosen name, and
+it is **never rendered** — not as a heading, not pre-filled in an input.
+
+`profiles.display_name_set` records whether a name has actually been chosen.
+It starts false and is flipped by a trigger when `display_name` changes; the
+column is not granted to `authenticated`, so a client cannot mark the generated
+name as chosen. While it is false:
+
+- `src/proxy.ts` redirects every app route to `/profile`;
+- `/profile` shows only the "What should we call you?" step.
+
+Saving a name lifts the gate on the next request.
 
 Still stubbed, by design:
 
@@ -271,8 +284,9 @@ supabase/tests/           pgTAP suites
   `cleanup_rate_limit_rows`.
 - Row access and column access are separate layers. RLS decides *which rows*;
   column grants decide *which columns*. `authenticated` may update only
-  `display_name` and `photo_url` on their own profile, which is what makes
-  `is_admin` unsettable from the client.
+  `display_name`, `photo_url`, `genres`, `intents` and `photo_visibility` on
+  their own profile, which is what makes `is_admin` and `display_name_set`
+  unsettable from the client.
 - `0004_default_privileges.sql` revokes the blanket `anon`/`authenticated`
   grants that Supabase applies to new objects in `public`. Tables created from
   M2 onwards start with no privileges and must be granted deliberately.

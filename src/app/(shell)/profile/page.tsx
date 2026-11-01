@@ -2,20 +2,36 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { IdentityCard } from "@/components/profile/identity-card";
+import { NameStep } from "@/components/profile/name-step";
 import { PhotoVisibilitySelector } from "@/components/profile/photo-visibility";
 import { PinnedSongs } from "@/components/profile/pinned-songs";
 import { PrivacyNote } from "@/components/profile/privacy-note";
 import { TasteChips } from "@/components/profile/taste-chips";
 import { MAX_PINNED_SONGS } from "@/lib/profile/constants";
-import { getProfilePageData, isFreshProfile } from "@/lib/profile/queries";
+import {
+  PROFILE_ERROR_MESSAGES,
+  isProfileErrorCode,
+} from "@/lib/profile/errors";
+import { getProfilePageData } from "@/lib/profile/queries";
 
-export default async function ProfilePage() {
-  const data = await getProfilePageData();
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const [{ error }, data] = await Promise.all([
+    searchParams,
+    getProfilePageData(),
+  ]);
 
   // The proxy already guarantees a session and a profile; this is the belt.
   if (!data) redirect("/signup?error=invite_required");
 
   const { profile, songs } = data;
+  const named = profile.display_name_set;
+  const banner = isProfileErrorCode(error)
+    ? PROFILE_ERROR_MESSAGES[error]
+    : null;
 
   return (
     <div className="px-5 pb-6">
@@ -23,38 +39,55 @@ export default async function ProfilePage() {
         <h1 className="text-[26px] font-extrabold tracking-[-0.5px]">
           Your taste
         </h1>
-        <Link
-          href="/settings"
-          aria-label="Settings"
-          className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
-        >
-          <SlidersHorizontal aria-hidden="true" size={22} strokeWidth={2} />
-        </Link>
+        {named ? (
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
+          >
+            <SlidersHorizontal aria-hidden="true" size={22} strokeWidth={2} />
+          </Link>
+        ) : null}
       </header>
 
-      <IdentityCard
-        displayName={profile.display_name}
-        photoUrl={profile.photo_url}
-        startEditing={isFreshProfile(profile)}
-      />
+      {banner ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-input border border-danger px-4 py-3"
+        >
+          <p className="text-[13px] leading-[1.45] text-danger">{banner}</p>
+        </div>
+      ) : null}
 
-      <div className="mt-6 flex items-baseline justify-between">
-        <h2 className="text-lg font-extrabold">Your 3 songs</h2>
-        <span className="text-[13px] text-muted">
-          {songs.length} of {MAX_PINNED_SONGS}
-        </span>
-      </div>
-      <p className="mt-0.5 text-[13px] text-muted">
-        Pin the songs that say the most about you.
-      </p>
+      {/* Nothing else is shown until the person has chosen a name. */}
+      {!named ? (
+        <NameStep />
+      ) : (
+        <>
+          <IdentityCard
+            displayName={profile.display_name}
+            photoUrl={profile.photo_url}
+          />
 
-      <PinnedSongs songs={songs} />
+          <div className="mt-6 flex items-baseline justify-between">
+            <h2 className="text-lg font-extrabold">Your 3 songs</h2>
+            <span className="text-[13px] text-muted">
+              {songs.length} of {MAX_PINNED_SONGS}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[13px] text-muted">
+            Pin the songs that say the most about you.
+          </p>
 
-      <TasteChips genres={profile.genres} intents={profile.intents} />
+          <PinnedSongs songs={songs} />
 
-      <PhotoVisibilitySelector value={profile.photo_visibility} />
+          <TasteChips genres={profile.genres} intents={profile.intents} />
 
-      <PrivacyNote />
+          <PhotoVisibilitySelector value={profile.photo_visibility} />
+
+          <PrivacyNote />
+        </>
+      )}
     </div>
   );
 }
