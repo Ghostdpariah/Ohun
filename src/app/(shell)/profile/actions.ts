@@ -185,7 +185,6 @@ export async function replacePinnedSong(
     .update({
       title: parsed.value.title,
       artist: parsed.value.artist,
-      updated_at: new Date().toISOString(),
     })
     .eq("user_id", userId)
     .eq("position", position.value)
@@ -251,9 +250,13 @@ export async function toggleGenre(formData: FormData): Promise<void> {
   }
 
   const current = ((data as { genres?: string[] } | null)?.genres ?? []) as string[];
-  const next = current.includes(genre.value)
+  const toggled = current.includes(genre.value)
     ? current.filter((item) => item !== genre.value)
     : [...current, genre.value];
+
+  // Dedupe before writing: the column is a plain text[] and nothing else stops
+  // a repeated value from ending up in it.
+  const next = Array.from(new Set(toggled));
 
   const { error } = await supabase
     .from("profiles")
@@ -289,9 +292,12 @@ export async function toggleIntent(formData: FormData): Promise<void> {
 
   const current = ((data as { intents?: string[] } | null)?.intents ??
     []) as string[];
-  const next = current.includes(intent.value)
+  const toggled = current.includes(intent.value)
     ? current.filter((item) => item !== intent.value)
     : [...current, intent.value];
+
+  // Same dedupe as genres.
+  const next = Array.from(new Set(toggled));
 
   const { error } = await supabase
     .from("profiles")

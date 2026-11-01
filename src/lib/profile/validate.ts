@@ -55,7 +55,7 @@ export function parseDisplayName(input: FormDataEntryValue | null): Parsed<strin
 }
 
 export function parseGenre(input: FormDataEntryValue | null): Parsed<Genre> {
-  const value = asString(input);
+  const value = asString(input).trim();
   if (!isGenre(value)) {
     return { ok: false, error: "That genre is not on the list." };
   }
@@ -63,7 +63,7 @@ export function parseGenre(input: FormDataEntryValue | null): Parsed<Genre> {
 }
 
 export function parseIntent(input: FormDataEntryValue | null): Parsed<Intent> {
-  const value = asString(input);
+  const value = asString(input).trim();
   if (!isIntent(value)) {
     return { ok: false, error: "That option is not on the list." };
   }
@@ -73,7 +73,7 @@ export function parseIntent(input: FormDataEntryValue | null): Parsed<Intent> {
 export function parsePhotoVisibility(
   input: FormDataEntryValue | null,
 ): Parsed<PhotoVisibility> {
-  const value = asString(input);
+  const value = asString(input).trim();
   if (!isPhotoVisibility(value)) {
     return { ok: false, error: "Pick who can see your photo." };
   }

@@ -13,7 +13,7 @@ create extension if not exists pgtap with schema extensions;
 
 set search_path = public, extensions;
 
-select plan(14);
+select plan(17);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: two members (A, B) and one signed-in user with no profile (C).
@@ -150,6 +150,37 @@ select public._probe(
   $sql$
 );
 
+-- photo_url is revoked in 0006 until M3 re-grants it with a storage-path check.
+select public._probe(
+  'auth_set_photo_url',
+  $sql$
+    update public.profiles
+       set photo_url = 'https://example.com/tracker.gif'
+     where id = 'aaaaaaaa-0000-0000-0000-000000000001'
+  $sql$
+);
+
+-- A nested array must not slip past the cardinality bound.
+select public._probe(
+  'auth_two_dimensional_genres',
+  $sql$
+    update public.profiles
+       set genres = '{{Afrobeats}}'::text[]
+     where id = 'aaaaaaaa-0000-0000-0000-000000000001'
+  $sql$
+);
+
+-- Only three slots exist.
+select public._probe(
+  'auth_position_four',
+  $sql$
+    insert into public.pinned_songs (user_id, position, title, artist)
+    values (
+      'aaaaaaaa-0000-0000-0000-000000000001', 4, 'Fourth song', 'Nobody'
+    )
+  $sql$
+);
+
 select public._probe_count(
   'auth_own_invites',
   'select 1 from public.invites where created_by = ''aaaaaaaa-0000-0000-0000-000000000001'''
@@ -250,6 +281,24 @@ select is(
   (select outcome from public._role_probe where case_name = 'auth_set_invited_by'),
   '42501',
   'a user cannot set invited_by on their own profile'
+);
+
+select is(
+  (select outcome from public._role_probe where case_name = 'auth_set_photo_url'),
+  '42501',
+  'a user cannot set photo_url on their own profile'
+);
+
+select is(
+  (select outcome from public._role_probe where case_name = 'auth_two_dimensional_genres'),
+  '23514',
+  'a two-dimensional genres array is rejected'
+);
+
+select is(
+  (select outcome from public._role_probe where case_name = 'auth_position_four'),
+  '23514',
+  'a fourth pinned-song position is rejected'
 );
 
 select is(
