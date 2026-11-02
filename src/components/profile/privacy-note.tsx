@@ -9,10 +9,15 @@ export function PrivacyNote() {
         strokeWidth={2}
         className="shrink-0 text-accent-text"
       />
-      <p className="text-[13px] leading-[1.4] text-muted">
-        Your WhatsApp or Instagram handle stays private until you and the other
-        person both agree.
-      </p>
+      <div className="text-[13px] leading-[1.4] text-muted">
+        <p>
+          Your WhatsApp or Instagram handle stays private until you and the
+          other person both agree.
+        </p>
+        <p className="mt-1">
+          What you type in song search is sent to Apple’s search service.
+        </p>
+      </div>
     </div>
   );
 }

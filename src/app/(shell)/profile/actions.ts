@@ -17,6 +17,7 @@ import {
   parsePhotoVisibility,
   parsePosition,
   parseSong,
+  parseSongSource,
 } from "@/lib/profile/validate";
 
 /**
@@ -112,6 +113,12 @@ export async function addPinnedSong(
   const parsed = parseSong(formData.get("title"), formData.get("artist"));
   if (!parsed.ok) return { status: "error", message: parsed.error };
 
+  const provenance = parseSongSource(
+    formData.get("source"),
+    formData.get("source_id"),
+  );
+  if (!provenance.ok) return { status: "error", message: provenance.error };
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -156,6 +163,8 @@ export async function addPinnedSong(
     position: free,
     title: parsed.value.title,
     artist: parsed.value.artist,
+    source: provenance.value.source,
+    source_id: provenance.value.sourceId,
   });
 
   if (error) {
@@ -177,6 +186,12 @@ export async function replacePinnedSong(
   const parsed = parseSong(formData.get("title"), formData.get("artist"));
   if (!parsed.ok) return { status: "error", message: parsed.error };
 
+  const provenance = parseSongSource(
+    formData.get("source"),
+    formData.get("source_id"),
+  );
+  if (!provenance.ok) return { status: "error", message: provenance.error };
+
   const userId = await currentUserId();
   if (!userId) {
     return { status: "error", message: PROFILE_ERROR_MESSAGES.session_expired };
@@ -188,6 +203,8 @@ export async function replacePinnedSong(
     .update({
       title: parsed.value.title,
       artist: parsed.value.artist,
+      source: provenance.value.source,
+      source_id: provenance.value.sourceId,
     })
     .eq("user_id", userId)
     .eq("position", position.value)

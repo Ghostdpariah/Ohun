@@ -30,8 +30,15 @@ export const SCHEMA_CONTRACT = {
     write: ["display_name", "genres", "intents", "photo_visibility"],
   },
   pinned_songs: {
-    read: ["id", "user_id", "position", "title", "artist"],
-    write: ["user_id", "position", "title", "artist"],
+    read: ["id", "user_id", "position", "title", "artist", "source", "source_id"],
+    write: [
+      "user_id",
+      "position",
+      "title",
+      "artist",
+      "source",
+      "source_id",
+    ],
   },
 } as const;
 

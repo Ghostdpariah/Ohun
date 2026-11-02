@@ -34,6 +34,7 @@ signup form report that sign-in is not configured instead of crashing.
    | `supabase/migrations/0005_defer_invites_used_by_fk.sql` | defers `invites_used_by_fkey` so the claim can precede the profile |
    | `supabase/migrations/0006_profile_taste.sql` | taste columns, `pinned_songs`, RLS via `is_member()` |
    | `supabase/migrations/0007_display_name_set.sql` | `display_name_set` + trigger that flips it |
+   | `supabase/migrations/0008_pinned_song_source.sql` | `source`, `source_id` on pinned songs |
 
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
@@ -312,6 +313,7 @@ Everything the code touches, and where it is created.
 | `invites` | `id`, `code`, `created_by`, `used_by`, `used_at`, `is_bootstrap`, `created_at` | 0001 |
 | `signup_attempts` | `bucket`, `key_hash`, `window_start`, `attempts` | 0003 |
 | `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist`, `created_at` | 0006 |
+| | `source`, `source_id` | 0008 |
 
 ### Functions
 
@@ -338,9 +340,26 @@ Everything the code touches, and where it is created.
 | Table | Read by the app | Written by the app |
 |---|---|---|
 | `profiles` | all columns in the contract (proxy, signup, profile, settings) | `display_name`, `genres`, `intents`, `photo_visibility` |
-| `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist` | `user_id`, `position`, `title`, `artist` |
+| `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist`, `source`, `source_id` | `user_id`, `position`, `title`, `artist`, `source`, `source_id` |
 | `invites` | via `invite_is_redeemable()` only | via `redeem_invite()` only |
 | `signup_attempts` | via `check_rate_limit()` only | via `check_rate_limit()` only |
+
+### Song search (M2.1)
+
+Adding or replacing a pin opens a search field that queries Apple's iTunes
+Search API **directly from the browser** — Apple sends
+`access-control-allow-origin: *`, and calling it client-side means each student
+carries their own rate limit rather than the whole campus sharing one.
+
+- 400 ms debounce, minimum 2 characters, in-flight requests aborted on every
+  keystroke and on unmount.
+- Only `trackName`, `artistName` and `trackId` are read. **No artwork, no
+  preview URL, no other Apple content** is displayed or stored; the cover is
+  our own placeholder, keyed by slot.
+- 403 / 429 / timeout → "Search is busy right now, type it in instead."
+- Tapping a result saves with `source = 'itunes'` and `source_id = trackId`.
+  The last row, "Can't find it? Type it in", opens the manual form, which
+  submits `source = 'manual'` and always drops `source_id`.
 
 ## Database conventions
 

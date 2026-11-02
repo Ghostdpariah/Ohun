@@ -4,11 +4,13 @@ import {
   isGenre,
   isIntent,
   isPhotoVisibility,
+  isSongSource,
   MAX_DISPLAY_NAME,
   MAX_SONG_FIELD,
   type Genre,
   type Intent,
   type PhotoVisibility,
+  type SongSource,
 } from "@/lib/profile/constants";
 
 /**
@@ -115,4 +117,40 @@ export function parsePosition(
     return { ok: false, error: "That slot does not exist." };
   }
   return { ok: true, value };
+}
+
+export type SongProvenance = {
+  source: SongSource;
+  sourceId: string | null;
+};
+
+/**
+ * Where the pin came from. Anything not in the list is rejected rather than
+ * defaulted, and a manual pin always drops source_id — a client cannot smuggle
+ * an Apple id onto a hand-typed song.
+ */
+export function parseSongSource(
+  sourceInput: FormDataEntryValue | null,
+  sourceIdInput: FormDataEntryValue | null,
+): Parsed<SongProvenance> {
+  const rawSource = asString(sourceInput).trim() || "manual";
+
+  if (!isSongSource(rawSource)) {
+    return { ok: false, error: "That song source is not recognised." };
+  }
+
+  if (rawSource === "manual") {
+    return { ok: true, value: { source: "manual", sourceId: null } };
+  }
+
+  // Apple trackIds are numeric; this also bounds the length at 40.
+  const sourceId = asString(sourceIdInput).trim();
+  if (!/^\d{1,40}$/.test(sourceId)) {
+    return {
+      ok: false,
+      error: "That search result was incomplete. Pick it again, or type it in.",
+    };
+  }
+
+  return { ok: true, value: { source: "itunes", sourceId } };
 }

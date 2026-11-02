@@ -8,11 +8,8 @@ import {
   replacePinnedSong,
   type FormState,
 } from "@/app/(shell)/profile/actions";
-import {
-  CoverArt,
-  type CoverPalette,
-  type CoverShape,
-} from "@/components/cover-art";
+import { CoverArt, type CoverPalette, type CoverShape } from "@/components/cover-art";
+import { SongSearch } from "@/components/profile/song-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_PINNED_SONGS, MAX_SONG_FIELD } from "@/lib/profile/constants";
@@ -128,16 +125,52 @@ function SongForm({
 }) {
   const action = mode === "add" ? addPinnedSong : replacePinnedSong;
   const [state, formAction, pending] = useActionState(action, INITIAL);
+  const [entry, setEntry] = useState<"search" | "manual">("search");
 
   useEffect(() => {
     if (state.status === "saved") onDone();
   }, [state, onDone]);
 
   const suffix = position ?? "new";
+  const error = state.status === "error" ? state.message : null;
+
+  // Both flows start at search. "Can't find it? Type it in" swaps in the manual
+  // form, which is the only place source='manual' is submitted.
+  if (entry === "search") {
+    return (
+      <div className="rounded-[14px] bg-surface-1 p-3">
+        <SongSearch
+          formAction={formAction}
+          position={position}
+          disabled={pending}
+          onTypeManually={() => setEntry("manual")}
+        />
+
+        {error ? (
+          <p role="alert" className="mt-2 text-[13px] leading-[1.4] text-danger">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="mt-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={onDone}
+            disabled={pending}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form action={formAction} className="rounded-[14px] bg-surface-1 p-3">
       {position ? <input type="hidden" name="position" value={position} /> : null}
+      <input type="hidden" name="source" value="manual" />
 
       <label htmlFor={`song-title-${suffix}`} className="sr-only">
         Song
@@ -163,10 +196,8 @@ function SongForm({
         className="mt-2 h-11 text-[15px]"
       />
 
-      {state.status === "error" ? (
-        <p className="mt-2 text-[13px] leading-[1.4] text-danger">
-          {state.message}
-        </p>
+      {error ? (
+        <p className="mt-2 text-[13px] leading-[1.4] text-danger">{error}</p>
       ) : null}
 
       <div className="mt-2 flex flex-wrap gap-2">

@@ -51,6 +51,23 @@ export const MAX_PINNED_SONGS = 3;
 export const MAX_DISPLAY_NAME = 40;
 export const MAX_SONG_FIELD = 80;
 
+/** Where a pin came from. Mirrors the check constraint in 0008. */
+export const SONG_SOURCES = ["manual", "itunes"] as const;
+export type SongSource = (typeof SONG_SOURCES)[number];
+
+/** Apple's trackId, stored as text. */
+export const MAX_SOURCE_ID = 40;
+
+/** Search tuning. Debounce is specified; the rest is presentation. */
+export const SEARCH_DEBOUNCE_MS = 400;
+export const SEARCH_MIN_CHARS = 2;
+export const SEARCH_RESULT_LIMIT = 8;
+export const SEARCH_TIMEOUT_MS = 8000;
+
+export function isSongSource(value: unknown): value is SongSource {
+  return typeof value === "string" && (SONG_SOURCES as readonly string[]).includes(value);
+}
+
 export function isGenre(value: unknown): value is Genre {
   return typeof value === "string" && (GENRES as readonly string[]).includes(value);
 }
