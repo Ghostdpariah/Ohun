@@ -4,7 +4,8 @@
  * Queries must build their select list from here (`selectList("profiles")`)
  * rather than an inline string, so a renamed or dropped column shows up as a
  * failing query in one obvious place instead of a silent `null` at runtime.
- * `npm run check:schema` verifies this file against the live database.
+ * `npm run check:schema` prints the SQL that verifies this file against the
+ * live database — paste it into the Supabase SQL Editor.
  *
  * Tables the app only reaches through SECURITY DEFINER functions are not
  * listed: `invites` (invite_is_redeemable, redeem_invite) and

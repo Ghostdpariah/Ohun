@@ -286,18 +286,25 @@ instead of silently returning `null`.
 npm run check:schema
 ```
 
-The script uses only the **anon key** — the same credential the browser gets —
-and asks PostgREST for every listed column with `limit 0`:
+The script needs no credentials and makes no network calls. It reads the
+contract and prints one SQL statement to paste into the Supabase SQL Editor:
 
-| Response | Meaning |
-|---|---|
-| `200` | columns exist (rows are irrelevant; RLS may return none) |
-| `400` + `42703` | a listed column does not exist — printed by name, exit 1 |
-| `401` / `403` | table is protected from anon — acceptable, not verified |
+```sql
+with expected(tbl, col) as (values ('profiles', 'id'), ...)
+select e.tbl, e.col
+from expected e
+left join information_schema.columns c
+  on c.table_schema = 'public'
+ and c.table_name   = e.tbl
+ and c.column_name  = e.col
+where c.column_name is null
+order by e.tbl, e.col;
+```
 
-Exit code is `1` if anything is missing or unreachable, `2` if the env vars are
-absent. Tables the anon key cannot read (e.g. `pinned_songs`) are reported as
-unverified rather than failed — the check is a safety net, not an audit.
+**No rows returned means the code and the database agree.** Any row names a
+column the code expects but the database does not have. There is nothing to
+parse, no exit code to interpret, and no key to grant — `service_role` is never
+involved, and anon gets no extra access.
 
 ## Schema inventory
 

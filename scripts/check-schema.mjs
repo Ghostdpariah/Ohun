@@ -1,100 +1,71 @@
 #!/usr/bin/env node
 /**
- * Verifies src/lib/schema-contract.ts against the live database.
+ * Prints a single SQL statement that checks src/lib/schema-contract.ts against
+ * the live database.
  *
- * Uses only the anon key — the same credential the browser gets — so it can
- * never do more than the app itself. For each table it asks PostgREST for every
- * listed column with `limit 0`:
+ * This script does not talk to Supabase. It reads the contract, renders a
+ * `with expected(tbl, col) as (values ...)` list, and prints it — you paste the
+ * result into the Supabase SQL Editor yourself. That way the check needs no
+ * credential at all: not the anon key, and certainly not service_role.
  *
- *   200        the columns exist (rows are irrelevant, RLS may return none)
- *   400/42703  a listed column does not exist -> failure, printed by name
- *   401/403    the table is protected from anon -> acceptable, not verified
- *
- * Exits non-zero if anything is missing or unreachable.
+ * The query left-joins the expected pairs to information_schema.columns for the
+ * public schema. Any column the code expects but the database lacks comes back
+ * as a row. No rows returned = the code and the database agree.
  *
  * Run: npm run check:schema
  */
 
 import { SCHEMA_CONTRACT } from "../src/lib/schema-contract.ts";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const TABLE = "public";
 
-if (!url || !anonKey) {
-  console.error(
-    "check:schema needs NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.\n" +
-      "Copy .env.example to .env.local and fill them in.",
-  );
-  process.exit(2);
+/** Every (table, column) pair the app depends on, de-duplicated and ordered. */
+const pairs = [];
+
+for (const table of Object.keys(SCHEMA_CONTRACT).sort()) {
+  const spec = SCHEMA_CONTRACT[table];
+  const columns = [...new Set([...spec.read, ...spec.write])].sort();
+
+  for (const column of columns) {
+    pairs.push([table, column]);
+  }
 }
 
-const base = url.replace(/\/$/, "");
-
-let missing = 0;
-let unreachable = 0;
-let unverified = 0;
-
-for (const [table, spec] of Object.entries(SCHEMA_CONTRACT)) {
-  const columns = [...new Set([...spec.read, ...spec.write])];
-  const query = `select=${encodeURIComponent(columns.join(","))}&limit=0`;
-
-  let response;
-  try {
-    response = await fetch(`${base}/rest/v1/${table}?${query}`, {
-      headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
-      },
-    });
-  } catch (cause) {
-    console.error(`✗ ${table}: could not reach ${base} — ${cause.message}`);
-    unreachable += 1;
-    continue;
-  }
-
-  if (response.ok) {
-    console.log(`✓ ${table} — ${columns.length} columns present`);
-    continue;
-  }
-
-  // The role may not read the table at all; the columns still exist as far as
-  // this check can tell.
-  if (response.status === 401 || response.status === 403) {
-    console.log(`~ ${table} — protected from the anon key, columns not verified`);
-    unverified += 1;
-    continue;
-  }
-
-  const body = await response.json().catch(() => null);
-
-  if (response.status === 400 && body?.code === "42703") {
-    // PostgREST's message names the column, e.g.
-    // "column profiles.display_name_set does not exist".
-    console.error(`✗ ${table}: ${body.message ?? "a listed column does not exist"}`);
-    missing += 1;
-    continue;
-  }
-
-  console.error(
-    `✗ ${table}: HTTP ${response.status} ${body?.message ?? response.statusText}`,
-  );
-  missing += 1;
+if (pairs.length === 0) {
+  console.error("src/lib/schema-contract.ts is empty — nothing to check.");
+  process.exit(1);
 }
 
+/**
+ * Single-quoted SQL literals. Contract names are our own identifiers, but they
+ * still go through this: a typo containing an apostrophe would otherwise end
+ * the literal and produce a confusing syntax error instead of a clear one.
+ */
+function sqlLiteral(value) {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+const values = pairs
+  .map(([table, column]) => `    (${sqlLiteral(table)}, ${sqlLiteral(column)})`)
+  .join(",\n");
+
+const sql = `with expected(tbl, col) as (
+  values
+${values}
+)
+select
+  e.tbl  as missing_table_or_column,
+  e.col  as column_name
+from expected e
+left join information_schema.columns c
+  on c.table_schema = '${TABLE}'
+ and c.table_name   = e.tbl
+ and c.column_name  = e.col
+where c.column_name is null
+order by e.tbl, e.col;`;
+
+console.log(
+  "Paste this into the Supabase SQL Editor. No rows returned means the code and database agree.",
+);
 console.log("");
-
-if (missing > 0) {
-  console.error(
-    `${missing} table(s) reference columns that do not exist. Add the migration, or fix src/lib/schema-contract.ts.`,
-  );
-}
-if (unreachable > 0) {
-  console.error(`${unreachable} table(s) could not be reached.`);
-}
-if (unverified > 0) {
-  console.log(
-    `${unverified} table(s) were not verified because anon cannot read them.`,
-  );
-}
-
-process.exit(missing > 0 || unreachable > 0 ? 1 : 0);
+console.log(sql);

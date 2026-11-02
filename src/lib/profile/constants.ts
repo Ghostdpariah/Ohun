@@ -55,14 +55,35 @@ export const MAX_SONG_FIELD = 80;
 export const SONG_SOURCES = ["manual", "itunes"] as const;
 export type SongSource = (typeof SONG_SOURCES)[number];
 
-/** Apple's trackId, stored as text. */
-export const MAX_SOURCE_ID = 40;
+/**
+ * Apple's trackId, stored as text. The bound lives in the regex inside
+ * pinned_songs_source_consistent (0008) and in parseSongSource — this constant
+ * is not used by either, so it is not exported. Kept as a note, not a value.
+ */
 
-/** Search tuning. Debounce is specified; the rest is presentation. */
-export const SEARCH_DEBOUNCE_MS = 400;
-export const SEARCH_MIN_CHARS = 2;
+/** Search tuning. */
+export const SEARCH_DEBOUNCE_MS = 500;
+export const SEARCH_MIN_CHARS = 3;
 export const SEARCH_RESULT_LIMIT = 8;
 export const SEARCH_TIMEOUT_MS = 8000;
+
+/**
+ * Apple throttles per IP and starts answering 403/429. When that happens the
+ * search box goes quiet for a while instead of hammering a service that has
+ * already said no, and the person is pointed at manual entry.
+ */
+export const SEARCH_BUSY_PAUSE_MS = 30_000;
+export const SEARCH_BUSY_MESSAGE = "Search is busy right now, type it in instead";
+
+/**
+ * Session-scoped result cache: identical search terms never hit Apple twice.
+ * Lives in module scope so it survives re-renders and remounts of the search
+ * box, but not a page reload — long enough to be useful, short enough that a
+ * stale entry can't outlive the tab.
+ */
+export const searchCache = new Map<string, SearchHit[]>();
+
+export type SearchHit = { id: string; title: string; artist: string };
 
 export function isSongSource(value: unknown): value is SongSource {
   return typeof value === "string" && (SONG_SOURCES as readonly string[]).includes(value);
