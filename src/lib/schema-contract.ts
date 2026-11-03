@@ -41,6 +41,27 @@ export const SCHEMA_CONTRACT = {
       "source_id",
     ],
   },
+  artists: {
+    read: ["id", "artist_name", "created_at"],
+    write: ["artist_name"],
+  },
+  tracks: {
+    // audio_path is deliberately NOT here: it never reaches the client.
+    // The playback route handler reads it server-side through a dedicated
+    // query and uses it only to mint a signed URL.
+    read: [
+      "id",
+      "artist_id",
+      "title",
+      "genre",
+      "cover_path",
+      "cover_thumb_path",
+      "size_bytes",
+      "status",
+      "created_at",
+    ],
+    write: ["title", "genre", "cover_path", "cover_thumb_path"],
+  },
 } as const;
 
 export type ContractTable = keyof typeof SCHEMA_CONTRACT;

@@ -1,0 +1,298 @@
+import "server-only";
+
+import { createClient } from "@/lib/supabase/server";
+import { logServerError } from "@/lib/log";
+import { selectList } from "@/lib/schema-contract";
+import type { DbError } from "@/lib/profile/queries";
+
+export type FeedTrack = {
+  id: string;
+  title: string;
+  genre: string;
+  artist_name: string;
+  cover_path: string | null;
+  cover_thumb_path: string | null;
+  size_bytes: number;
+  created_at: string;
+};
+
+export type FeedResult =
+  | { status: "ok"; hero: FeedTrack | null; tracks: FeedTrack[] }
+  | { status: "error"; table: string; error: DbError };
+
+export type UploadPageTrack = {
+  id: string;
+  title: string;
+  genre: string;
+  status: string;
+  created_at: string;
+  cover_thumb_path: string | null;
+};
+
+/**
+ * A note on the cap: 100 is a page size, not a product limit. The feed shows
+ * the newest 100 published tracks and nothing older; a "See all" screen with
+ * paging lands with the chart in M4. Without a cap the query would return the
+ * whole campus's catalogue into one render.
+ */
+
+export type UploadPageData = {
+  userId: string;
+  isArtist: boolean;
+  artistName: string | null;
+  tracks: UploadPageTrack[];
+  /** Published tracks only — the number the publish limit is measured against. */
+  publishedCount: number;
+};
+
+export type UploadPageResult =
+  | { status: "ok"; data: UploadPageData }
+  | { status: "error"; table: string; error: DbError };
+
+/**
+ * The track row the playback route handler reads. audio_path is included
+ * here and ONLY here — this type never crosses into a client component.
+ */
+export type TrackForPlayback = {
+  id: string;
+  audio_path: string;
+  status: string;
+};
+
+function toDbError(error: {
+  code?: string | null;
+  message?: string;
+}): DbError {
+  return {
+    code: error.code ?? "unknown",
+    message: error.message ?? "no message",
+  };
+}
+
+/**
+ * Fetches published tracks newest-first, with the artist name joined from
+ * the artists table.
+ *
+ * `hero` is the newest published track. It is also the first element of
+ * `tracks`: the hero card spotlights that track rather than replacing it, so
+ * the newest upload is still reachable by scrolling the list like any other.
+ *
+ * RLS: tracks_select_published lets members see published tracks, and
+ * artists_select_members lets them see all artist rows. The join is safe
+ * because both policies gate on is_member().
+ *
+ * audio_path is deliberately not selected. The feed never needs it.
+ */
+export async function getFeedData(): Promise<FeedResult> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("tracks")
+    .select(
+      `${selectList("tracks")},artists:artist_id(artist_name)`,
+    )
+    .eq("status", "published")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    logServerError("tracks:feed", error);
+    return {
+      status: "error",
+      table: "tracks",
+      error: toDbError(error),
+    };
+  }
+
+  const rows = (data ?? []) as unknown as Array<{
+    id: string;
+    title: string;
+    genre: string;
+    cover_path: string | null;
+    cover_thumb_path: string | null;
+    size_bytes: number;
+    status: string;
+    created_at: string;
+    artists: { artist_name: string } | null;
+  }>;
+
+  const tracks: FeedTrack[] = rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    genre: row.genre,
+    artist_name: row.artists?.artist_name ?? "Unknown artist",
+    cover_path: row.cover_path,
+    cover_thumb_path: row.cover_thumb_path,
+    size_bytes: row.size_bytes,
+    created_at: row.created_at,
+  }));
+
+  return {
+    status: "ok",
+    hero: tracks[0] ?? null,
+    // The whole published list, hero included. Nothing is removed here; the
+    // feed decides how to present the first row.
+    tracks,
+  };
+}
+
+/**
+ * Checks is_artist() and fetches the caller's own tracks (published + removed)
+ * for the upload page's "Your tracks" list.
+ *
+ * is_artist() is an RPC call, not a column read — it returns a boolean about
+ * the caller's own row, so nothing leaks.
+ */
+export async function getUploadPageData(): Promise<UploadPageResult> {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      status: "ok",
+      data: {
+        userId: "",
+        isArtist: false,
+        artistName: null,
+        tracks: [],
+        publishedCount: 0,
+      },
+    };
+  }
+
+  // Check artist status via the SECURITY DEFINER function.
+  const { data: isArtistRaw, error: artistError } = await supabase.rpc(
+    "is_artist",
+  );
+
+  if (artistError) {
+    logServerError("upload:is_artist", artistError);
+    return {
+      status: "error",
+      table: "is_artist",
+      error: toDbError(artistError),
+    };
+  }
+
+  const isArtist = Boolean(isArtistRaw);
+
+  if (!isArtist) {
+    return {
+      status: "ok",
+      data: {
+        userId: user.id,
+        isArtist: false,
+        artistName: null,
+        tracks: [],
+        publishedCount: 0,
+      },
+    };
+  }
+
+  // Fetch the artist name for display.
+  const { data: artistRow, error: artistReadError } = await supabase
+    .from("artists")
+    .select(selectList("artists"))
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (artistReadError) {
+    logServerError("upload:artists", artistReadError);
+    return {
+      status: "error",
+      table: "artists",
+      error: toDbError(artistReadError),
+    };
+  }
+
+  const artistName =
+    (artistRow as { artist_name?: string } | null)?.artist_name ?? null;
+
+  // Fetch the artist's own tracks. RLS lets them see their own removed tracks
+  // too (tracks_select_published: status = 'published' or artist_id = auth.uid()).
+  const { data: trackRows, error: tracksError } = await supabase
+    .from("tracks")
+    .select(selectList("tracks"))
+    .eq("artist_id", user.id)
+    .order("created_at", { ascending: false });
+
+  if (tracksError) {
+    logServerError("upload:tracks", tracksError);
+    return {
+      status: "error",
+      table: "tracks",
+      error: toDbError(tracksError),
+    };
+  }
+
+  const tracks: UploadPageTrack[] = (
+    (trackRows ?? []) as unknown as UploadPageTrack[]
+  ).map((row) => ({
+    id: row.id,
+    title: row.title,
+    genre: row.genre,
+    status: row.status,
+    created_at: row.created_at,
+    cover_thumb_path: row.cover_thumb_path,
+  }));
+
+  return {
+    status: "ok",
+    data: {
+      userId: user.id,
+      isArtist: true,
+      artistName,
+      tracks,
+      // Counted from the rows just fetched rather than a separate count query:
+      // the list is the artist's whole catalogue, so the two cannot disagree.
+      publishedCount: tracks.filter((t) => t.status === "published").length,
+    },
+  };
+}
+
+/**
+ * Fetches a single track for the playback route handler.
+ *
+ * This is the ONLY place audio_path is selected. The result type
+ * (TrackForPlayback) is server-only and never imported by a client component.
+ *
+ * RLS: tracks_select_published lets a member read a published track, or their
+ * own removed track. A removed track belonging to someone else is invisible,
+ * so its signed URL is never minted — the feed stays clean.
+ */
+export async function getTrackForPlayback(
+  trackId: string,
+): Promise<
+  | { status: "ok"; track: TrackForPlayback }
+  | { status: "not-found" }
+  | { status: "error"; error: DbError }
+> {
+  const supabase = await createClient();
+
+  // Select audio_path explicitly here — it is not in selectList("tracks")
+  // because the contract deliberately excludes it from client reads.
+  const { data, error } = await supabase
+    .from("tracks")
+    .select("id,audio_path,status")
+    .eq("id", trackId)
+    .maybeSingle();
+
+  if (error) {
+    logServerError("playback:tracks", error);
+    return { status: "error", error: toDbError(error) };
+  }
+
+  if (!data) return { status: "not-found" };
+
+  const track = data as unknown as TrackForPlayback;
+
+  // Only published tracks are playable. A removed track's row is visible to
+  // its owner (RLS), but the audio should not play — the track is gone from
+  // the feed, so the player should say "unavailable".
+  if (track.status !== "published") return { status: "not-found" };
+
+  return { status: "ok", track };
+}

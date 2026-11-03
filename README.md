@@ -202,8 +202,10 @@ wait
 There is no service_role key in this app. Everything privileged is a
 `SECURITY DEFINER` function in Postgres that authenticates with `auth.uid()`:
 `redeem_invite`, `invite_is_redeemable`, `check_rate_limit`,
-`generate_invite_code`. The anon key can call them, but cannot read the invites
-table, mint a code, or read the rate-limit counters.
+`generate_invite_code`, `is_artist`, `publish_track`, `remove_my_track`. The
+anon key can call the ones that need it (`is_artist` is granted to anon for
+storage policy evaluation), but cannot read the invites table, mint a code,
+or read the rate-limit counters.
 
 ## Status
 
@@ -228,6 +230,28 @@ Photo visibility is **stored only** in M2 — nothing reads it yet. "Open to
 something more" is likewise stored but not yet filtered; the both-agree rule
 lands with matching in M4.
 
+**M3a — done.** Artists, uploads, and the feed from real data. The feed now
+reads published tracks from the `tracks` table (newest first) with the artist
+name joined from `artists`. Playback uses signed URLs from a route handler —
+`audio_path` never reaches a client component. Uploads go directly from the
+browser to Supabase Storage with the artist's session.
+
+| Piece | Where |
+|---|---|
+| Track vocabulary, contentType map | `src/lib/tracks/constants.ts` — mirrors the check constraints in 0009 |
+| Error mapping for publish/remove | `src/lib/tracks/errors.ts` |
+| Feed and upload queries | `src/lib/tracks/queries.ts` |
+| Cover processing (resize, WebP) | `src/lib/tracks/cover.ts` |
+| Upload orchestration | `src/lib/tracks/upload-client.ts` |
+| Playback route | `src/app/api/play/[id]/route.ts` |
+| Feed page | `src/app/(shell)/feed/page.tsx` |
+| Upload page + actions | `src/app/(shell)/upload/` |
+| Feed components | `src/components/feed/feed-hero.tsx`, `feed-track-row.tsx`, `feed-player.tsx` |
+| Upload components | `src/components/upload/upload-form.tsx`, `cover-processor`, `your-tracks`, `not-artist` |
+
+Hearts and genre chips are hidden until M3b: no dead controls. The mini-player
+is wired to the feed player's state on the feed page.
+
 ### First sign-in
 
 `redeem_invite()` fills `display_name` with a readable form of the email local
@@ -249,21 +273,24 @@ Still stubbed, by design:
 | Thing | Lands in |
 |---|---|
 | Chart / Matches screens (placeholder routes today) | M4–M6 |
-| Genre chips filter the feed (selection is visual only) | M3 |
-| Audio, save, play counts, search | M3 |
+| Hearts (save), genre chips filter, play counts | M3b |
 | Blocked people, terms screens | M5 |
 
 ## Structure
 
 ```
-src/app/(shell)/          feed, profile + placeholder tabs, inside the nav shell
+src/app/(shell)/          feed, upload, profile + placeholder tabs, inside the nav shell
+src/app/api/play/[id]/    playback route handler (signed URL redirect)
 src/app/settings/         Settings, outside the shell (no nav)
 src/app/signup/           signup page and its server action (join + sign in)
 src/app/auth/confirm/     token-hash sign-in (production)
 src/app/auth/callback/    PKCE sign-in (development)
 src/components/ui/        shadcn/ui primitives mapped to our tokens
 src/components/profile/   identity card, pinned songs, chips, privacy note
+src/components/feed/      feed hero, track rows, player
+src/components/upload/    upload form, cover processing, your-tracks, not-artist
 src/lib/profile/          vocabulary, validation, queries
+src/lib/tracks/           track vocabulary, errors, queries, cover, upload client
 src/lib/schema-contract.ts  every table and column the app touches
 src/lib/auth/             shared post-verification onboarding
 scripts/check-schema.mjs  verifies the contract against the database
@@ -321,6 +348,9 @@ Everything the code touches, and where it is created.
 | `signup_attempts` | `bucket`, `key_hash`, `window_start`, `attempts` | 0003 |
 | `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist`, `created_at` | 0006 |
 | | `source`, `source_id` | 0008 |
+| `artists` | `id` (→ `profiles.id`), `artist_name`, `created_at` | 0009 |
+| `tracks` | `id`, `artist_id` (→ `artists.id`), `title`, `genre`, `audio_path`, `size_bytes`, `rights_confirmed_at`, `status`, `created_at` | 0009 |
+| | `cover_path`, `cover_thumb_path` | 0009 |
 
 ### Functions
 
@@ -333,6 +363,10 @@ Everything the code touches, and where it is created.
 | `check_rate_limit(text,text,int,int)` | SECURITY DEFINER | 0003 |
 | `cleanup_rate_limit_rows(interval)` | SECURITY DEFINER | 0003 |
 | `mark_display_name_set()` | SECURITY DEFINER, trigger | 0007 |
+| `is_artist()` | SECURITY DEFINER | 0009 |
+| `enforce_published_track_limit()` | SECURITY DEFINER, trigger | 0009 |
+| `publish_track(text,text,text,text,text,boolean)` | SECURITY DEFINER | 0009 |
+| `remove_my_track(uuid)` | SECURITY DEFINER | 0009 |
 
 ### Policies
 
@@ -341,6 +375,35 @@ Everything the code touches, and where it is created.
 | `profiles` | `profiles_select_own`, `profiles_update_own` | 0001 |
 | `invites` | `invites_select_own` | 0001 |
 | `pinned_songs` | `pinned_songs_select_own`, `_insert_own`, `_update_own`, `_delete_own` | 0006 |
+| `artists` | `artists_select_members`, `artists_update_own` | 0009 |
+| `tracks` | `tracks_select_published` (own rows regardless of status), `tracks_update_own` | 0009 |
+| `storage.objects` | `covers_read_members`, `covers_insert_own`, `covers_delete_own` | 0010 |
+| | `audio_read_members`, `audio_insert_own`, `audio_delete_own` | 0010 |
+
+### Storage rules
+
+| Bucket | Public | Size | Types | Who writes |
+|---|---|---|---|---|
+| `covers` | yes | 1 MB | `image/webp` | artists, own folder, `.webp`, insert only |
+| `audio` | **no** | 10 MB | `audio/mpeg`, `audio/mp4` | artists, own folder, `.mp3`/`.m4a`, insert only |
+
+- **No UPDATE policy on either bucket.** Nothing is overwritten, including your
+  own objects; a new upload is always a new name.
+- **Delete is artists-only, own folder only, and only for objects no track
+  references.** That last clause is what makes "failed publish deletes its
+  uploads" safe: cleanup can remove an orphan, never the file behind a row.
+- **Folder ownership is the rule.** `(storage.foldername(name))[1]` must equal
+  `auth.uid()`. `owner_id` is not used: storage leaves it null on uploads that
+  carry no owner claim, so it is not a reliable ownership test.
+- **Size is measured, type is declared.** The size limit and `size_bytes` are
+  facts about the bytes storage received. The mime type is whatever
+  `Content-Type` the client sent, so `allowed_mime_types` guards against
+  accidents, not against a determined caller. The upload code therefore always
+  sends an explicit `contentType` derived from the extension (`.mp3` →
+  `audio/mpeg`, `.m4a` → `audio/mp4`, covers → `image/webp`) and never
+  `File.type`.
+- **Audio is never public.** Playback asks a route handler for a signed URL
+  (3600 s) minted on the member's own session.
 
 ### What the app reads and writes
 
@@ -348,8 +411,43 @@ Everything the code touches, and where it is created.
 |---|---|---|
 | `profiles` | all columns in the contract (proxy, signup, profile, settings) | `display_name`, `genres`, `intents`, `photo_visibility` |
 | `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist`, `source`, `source_id` | `user_id`, `position`, `title`, `artist`, `source`, `source_id` |
+| `artists` | `id`, `artist_name` | `artist_name` (own row only) |
+| `tracks` | `id`, `artist_id`, `title`, `genre`, `cover_path`, `cover_thumb_path`, `size_bytes`, `status`, `created_at` | via `publish_track()`; `title`, `genre`, `cover_path`, `cover_thumb_path` directly |
 | `invites` | via `invite_is_redeemable()` only | via `redeem_invite()` only |
 | `signup_attempts` | via `check_rate_limit()` only | via `check_rate_limit()` only |
+
+`tracks.audio_path` is deliberately **not** in the read list: it never leaves
+the server. The feed and player only ever hold a signed URL.
+
+## Being an artist
+
+Membership is invitation-only; being an artist is a separate, admin-granted
+step. There is no client path to it — the row is inserted in the SQL Editor:
+
+```sql
+insert into public.artists (id, artist_name)
+select p.id, 'Artist name here'
+  from public.profiles p
+ where p.id = (select id from auth.users where email = 'person@example.edu');
+```
+
+Artist names are unique, compared case- and whitespace-insensitively
+(`artists_name_unique`). To rename someone, update `public.artists.artist_name`.
+
+### Taking a track down
+
+Takedown is a status change, not a delete: the row and the audio file both stay
+so the report and block flow has something to refer to.
+
+```sql
+update public.tracks set status = 'removed' where id = '<track id>';
+```
+
+A removed track disappears from the feed immediately (the feed filters on
+`status = 'published'`) but stays readable by its own artist. Artists can do
+this for their own tracks in the app; this statement is for an admin acting on
+someone else's track, including one that has been reported.
+
 
 ### Song search (M2.1)
 
@@ -358,12 +456,17 @@ Search API **directly from the browser** — Apple sends
 `access-control-allow-origin: *`, and calling it client-side means each student
 carries their own rate limit rather than the whole campus sharing one.
 
-- 400 ms debounce, minimum 2 characters, in-flight requests aborted on every
-  keystroke and on unmount.
+- 500 ms debounce, minimum 3 characters, in-flight requests aborted on every
+  keystroke and on unmount. Identical terms are cached for the session, so a
+  repeated search never hits Apple twice.
+- A 403 or 429 pauses new searches for 30 seconds and says "Search is busy
+  right now, type it in instead" — inside that window no request is made at
+  all, rather than retrying and earning another refusal.
 - Only `trackName`, `artistName` and `trackId` are read. **No artwork, no
   preview URL, no other Apple content** is displayed or stored; the cover is
   our own placeholder, keyed by slot.
-- 403 / 429 / timeout → "Search is busy right now, type it in instead."
+- A timeout reads "Couldn't search just now. Type it in instead." — distinct
+  from the busy message, because a network failure is not Apple throttling.
 - Tapping a result saves with `source = 'itunes'` and `source_id = trackId`.
   The last row, "Can't find it? Type it in", opens the manual form, which
   submits `source = 'manual'` and always drops `source_id`.
@@ -377,7 +480,14 @@ carries their own rate limit rather than the whole campus sharing one.
   every object it touches, and carries `revoke all … from public` plus targeted
   grants. Current set: `is_member`, `generate_invite_code`,
   `invite_is_redeemable`, `redeem_invite`, `check_rate_limit`,
-  `cleanup_rate_limit_rows`.
+  `cleanup_rate_limit_rows`, `is_artist`, `enforce_published_track_limit`,
+  `publish_track`, `remove_my_track`.
+- `is_artist()` is granted to **anon as well as authenticated** on purpose.
+  Storage evaluates insert policies for every role that can reach
+  `storage.objects`, including anon; if anon cannot execute a function used in a
+  policy, the policy raises instead of returning false and the upload fails with
+  a confusing 403. It returns a boolean about the caller's own row, so nothing
+  leaks.
 - A failed lookup is never treated as "no row". `getProfilePageData()` and
   `getPhotoVisibility()` return `{ status: "error", table, error }` separately
   from `{ status: "no-profile" }`; pages render `<DatabaseError>` (code and
