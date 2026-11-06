@@ -35,6 +35,10 @@ signup form report that sign-in is not configured instead of crashing.
    | `supabase/migrations/0006_profile_taste.sql` | taste columns, `pinned_songs`, RLS via `is_member()` |
    | `supabase/migrations/0007_display_name_set.sql` | `display_name_set` + trigger that flips it |
    | `supabase/migrations/0008_pinned_song_source.sql` | `source`, `source_id` on pinned songs |
+   | `supabase/migrations/0009_artists_tracks.sql` | `artists`, `tracks`, `is_artist()`, `publish_track()`, `remove_my_track()` |
+   | `supabase/migrations/0010_storage_buckets.sql` | `covers` and `audio` buckets and their object policies |
+   | `supabase/migrations/0011_saved_tracks_follows.sql` | `saved_tracks`, `artist_follows`, 500/200 limits |
+   | `supabase/migrations/0012_track_plays.sql` | `track_plays`, `record_play()`, `my_track_stats()`, `my_follower_count()` |
 
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
@@ -165,20 +169,47 @@ an in-memory map resets on deploy and is not shared between instances.
 
 ## Tests
 
-All three files are pgTAP and live in `supabase/tests/`. They contain no
-transaction control of their own, so they compose with your wrapper:
+All six files are pgTAP and live in `supabase/tests/`. They contain no
+transaction control of their own.
+
+**`04`, `05` and `06` end in a `RAISE`.** Paste one after `begin;` and stop
+there — there is no `rollback;` to add:
 
 ```sql
 begin;
--- paste a test file
+-- paste 04, 05 or 06
+```
+
+The exception aborts the transaction, so fixtures, probe table and temp table
+are all discarded. **The results arrive as the text of a red error.** The
+Supabase SQL Editor only shows the last statement's result, so every assertion
+is collected into a temp table and the final `RAISE` prints it as one message.
+Read that message line by line: any line starting **`not ok`** is a failure, and
+the line after it names the case that failed. A run with no `not ok` line
+passed.
+
+**`01` and `03` still need the `rollback;`.** They do not raise, so without it
+their fixtures would be committed:
+
+```sql
+begin;
+-- paste 01 or 03
 rollback;
 ```
 
 | File | Covers | How to run |
 |---|---|---|
-| `01_redeem_invite_test.sql` | valid code, issued codes match the app regex, `generate_invite_code()` output matches it over 20 samples, issued codes are not bootstrap, no admin auto-promotion, second claim matches zero rows, `already_member` on retry, already-used, unknown code (15 assertions) | SQL editor inside `begin; … rollback;` |
+| `01_redeem_invite_test.sql` | valid code, issued codes match the app regex, `generate_invite_code()` output matches it over 20 samples, issued codes are not bootstrap, no admin auto-promotion, second claim matches zero rows, `already_member` on retry, already-used, unknown code (15 assertions) | SQL editor, pasted between `begin;` and `rollback;` |
 | `02_redeem_invite_race_test.sql` | two sessions racing one code: exactly one wins | **Not** in the SQL editor — needs `dblink` and committed fixtures. Use `supabase test db` (Docker) or `psql`. |
-| `03_rls_and_grants_test.sql` | anon cannot read invites/profiles/attempts; anon and authenticated cannot call `generate_invite_code` or `cleanup_rate_limit_rows`; a user cannot set `is_admin` **or** `invited_by`; a user cannot read another user's invites; `is_member()` (14 assertions) | SQL editor inside `begin; … rollback;` — **must** be transactional, it uses `set local role` |
+| `03_rls_and_grants_test.sql` | anon cannot read invites/profiles/attempts; anon and authenticated cannot call `generate_invite_code` or `cleanup_rate_limit_rows`; a user cannot set `is_admin` **or** `invited_by`; a user cannot read another user's invites; `is_member()` (14 assertions) | SQL editor, pasted between `begin;` and `rollback;` — **must** be transactional, it uses `set local role` |
+| `04_publishing_test.sql` | non-artist refused, a path in another artist's folder rejected by the function **and** by the path constraint, sixth published track refused, `remove_my_track` refuses another artist's track and a nonexistent id, storage delete policy refuses a referenced file and admits an orphan, artist names unique case- and space-insensitively (12 assertions) | SQL editor, pasted after `begin;` — results in a red error |
+| `05_saves_follows_test.sql` | save and unsave, a removed track cannot be saved, `user_id` is not nameable on insert, own-rows-only read and delete for both tables, self-follow refused, the 500-save and 200-follow limits (16 assertions) | SQL editor, pasted after `begin;` — results in a red error |
+| `06_track_plays_test.sql` | a play is counted, a repeat inside 30 minutes is not, a play after the window is, removed track and profile-less caller refused, no client access to `track_plays`, anon refused `record_play`, `my_track_stats()` own tracks only with zeros included, `my_follower_count()` (15 assertions) | SQL editor, pasted after `begin;` — results in a red error |
+
+`05` and `06` need the published-track limit trigger to be off while their
+fixtures load — 501 tracks for one artist is how the 500-save ceiling is
+reached, and it is not what those files are testing. They disable it, load, and
+re-enable it before any assertion runs, all inside your transaction.
 
 **Race check by hand**, if you would rather not use dblink. Two terminals, same
 instant:
@@ -202,7 +233,8 @@ wait
 There is no service_role key in this app. Everything privileged is a
 `SECURITY DEFINER` function in Postgres that authenticates with `auth.uid()`:
 `redeem_invite`, `invite_is_redeemable`, `check_rate_limit`,
-`generate_invite_code`, `is_artist`, `publish_track`, `remove_my_track`. The
+`generate_invite_code`, `is_artist`, `publish_track`, `remove_my_track`,
+`record_play`, `my_track_stats`, `my_follower_count`. The
 anon key can call the ones that need it (`is_artist` is granted to anon for
 storage policy evaluation), but cannot read the invites table, mint a code,
 or read the rate-limit counters.
@@ -246,11 +278,35 @@ browser to Supabase Storage with the artist's session.
 | Playback route | `src/app/api/play/[id]/route.ts` |
 | Feed page | `src/app/(shell)/feed/page.tsx` |
 | Upload page + actions | `src/app/(shell)/upload/` |
-| Feed components | `src/components/feed/feed-hero.tsx`, `feed-track-row.tsx`, `feed-player.tsx` |
+| Feed components | `src/components/feed/feed-hero.tsx`, `feed-track-row.tsx` |
 | Upload components | `src/components/upload/upload-form.tsx`, `cover-processor`, `your-tracks`, `not-artist` |
 
-Hearts and genre chips are hidden until M3b: no dead controls. The mini-player
-is wired to the feed player's state on the feed page.
+**M3b — done** (code; migrations 0011 and 0012 are applied by you, not by the
+assistant). Player, saves, follows, play counts and the genre filter.
+
+| Piece | Where |
+|---|---|
+| Player provider (one `<audio>`, queue, Media Session, retry) | `src/components/player/player-provider.tsx` |
+| Queue arithmetic | `src/components/player/queue.ts` |
+| Mini-player, Now Playing, seek bar | `src/components/player/` |
+| Now Playing route | `src/app/(shell)/now-playing/page.tsx` |
+| Genre filter (links, `?genre=`) | `src/components/feed/genre-chips.tsx` |
+| Saves and follows (client writes through RLS) | `src/lib/social/` |
+| Play reporting | `src/lib/tracks/plays.ts` |
+| Counts on the upload screen | `my_track_stats()`, `my_follower_count()` |
+| Saves, follows, play log | migrations 0011, 0012 |
+
+The `<audio>` element lives in the provider, mounted by the shell layout, so
+playback survives every tab change and the Now Playing screen. Now Playing is a
+route rather than an overlay, so the phone's back gesture closes it.
+
+The genre filter is a set of links, so it lives in the URL: refresh keeps it,
+the back gesture undoes it, and the queue always matches the rows on screen.
+Changing it never interrupts the playing track — the provider tracks the
+current track by id, not by position, so a new queue cannot re-point it.
+
+Not yet built: the genre filter and the row hearts (next step), play and save
+counts on the upload screen, and the follower count in its header.
 
 ### First sign-in
 
@@ -273,13 +329,13 @@ Still stubbed, by design:
 | Thing | Lands in |
 |---|---|
 | Chart / Matches screens (placeholder routes today) | M4–M6 |
-| Hearts (save), genre chips filter, play counts | M3b |
+| A screen listing saved tracks (hearts work; nothing lists them) | not scheduled |
 | Blocked people, terms screens | M5 |
 
 ## Structure
 
 ```
-src/app/(shell)/          feed, upload, profile + placeholder tabs, inside the nav shell
+src/app/(shell)/          feed, upload, profile, now-playing + placeholder tabs, inside the shell
 src/app/api/play/[id]/    playback route handler (signed URL redirect)
 src/app/settings/         Settings, outside the shell (no nav)
 src/app/signup/           signup page and its server action (join + sign in)
@@ -287,10 +343,12 @@ src/app/auth/confirm/     token-hash sign-in (production)
 src/app/auth/callback/    PKCE sign-in (development)
 src/components/ui/        shadcn/ui primitives mapped to our tokens
 src/components/profile/   identity card, pinned songs, chips, privacy note
-src/components/feed/      feed hero, track rows, player
+src/components/feed/      feed hero, track rows, genre chips, queue handoff
+src/components/player/    provider (the audio element), mini-player, Now Playing, seek bar
 src/components/upload/    upload form, cover processing, your-tracks, not-artist
 src/lib/profile/          vocabulary, validation, queries
-src/lib/tracks/           track vocabulary, errors, queries, cover, upload client
+src/lib/tracks/           track vocabulary, errors, queries, cover, upload client, plays
+src/lib/social/           saves and follows (client writes through RLS)
 src/lib/schema-contract.ts  every table and column the app touches
 src/lib/auth/             shared post-verification onboarding
 scripts/check-schema.mjs  verifies the contract against the database
@@ -351,6 +409,9 @@ Everything the code touches, and where it is created.
 | `artists` | `id` (→ `profiles.id`), `artist_name`, `created_at` | 0009 |
 | `tracks` | `id`, `artist_id` (→ `artists.id`), `title`, `genre`, `audio_path`, `size_bytes`, `rights_confirmed_at`, `status`, `created_at` | 0009 |
 | | `cover_path`, `cover_thumb_path` | 0009 |
+| `saved_tracks` | `user_id` (→ `profiles.id`, default `auth.uid()`), `track_id` (→ `tracks.id`), `created_at`, PK `(user_id, track_id)` | 0011 |
+| `artist_follows` | `user_id` (→ `profiles.id`, default `auth.uid()`), `artist_id` (→ `artists.id`), `created_at`, PK `(user_id, artist_id)` | 0011 |
+| `track_plays` | `id` (bigint identity), `user_id`, `track_id`, `played_at` | 0012 |
 
 ### Functions
 
@@ -367,6 +428,11 @@ Everything the code touches, and where it is created.
 | `enforce_published_track_limit()` | SECURITY DEFINER, trigger | 0009 |
 | `publish_track(text,text,text,text,text,boolean)` | SECURITY DEFINER | 0009 |
 | `remove_my_track(uuid)` | SECURITY DEFINER | 0009 |
+| `enforce_saved_track_limit()` | SECURITY DEFINER, trigger (500/member) | 0011 |
+| `enforce_follow_limit()` | SECURITY DEFINER, trigger (200/member) | 0011 |
+| `record_play(uuid)` | SECURITY DEFINER | 0012 |
+| `my_track_stats()` | SECURITY DEFINER, returns `(track_id, plays, saves)` | 0012 |
+| `my_follower_count()` | SECURITY DEFINER, returns `bigint` | 0012 |
 
 ### Policies
 
@@ -379,6 +445,35 @@ Everything the code touches, and where it is created.
 | `tracks` | `tracks_select_published` (own rows regardless of status), `tracks_update_own` | 0009 |
 | `storage.objects` | `covers_read_members`, `covers_insert_own`, `covers_delete_own` | 0010 |
 | | `audio_read_members`, `audio_insert_own`, `audio_delete_own` | 0010 |
+| `saved_tracks` | `saved_tracks_select_own`, `_insert_own`, `_delete_own` | 0011 |
+| `artist_follows` | `artist_follows_select_own`, `_insert_own`, `_delete_own` | 0011 |
+| `track_plays` | **none** — RLS on, no policies, no grants | 0012 |
+
+### Play data retention — needed before launch
+
+`track_plays` is an append-only log of **per-user listening history**: one row
+per person, per track, per 30-minute window. It grows forever and nothing
+prunes it.
+
+**Before launch it needs a retention rule: delete rows older than 12 months.**
+Nothing is built for this yet — deliberately, so the decision is made on
+purpose rather than by a default someone forgot to review.
+
+The shape it will take, when it is built:
+
+```sql
+delete from public.track_plays where played_at < now() - interval '12 months';
+```
+
+Run it in the SQL editor by hand, or schedule it with `pg_cron`. Two things to
+decide at that point, not now: whether counts shown on the upload screen should
+survive the purge (they are live aggregates, so they will drop), and whether a
+year is the right window for a campus app where most listeners are on a
+four-year course.
+
+`my_track_stats()` is a live aggregate over this table, so a purge lowers the
+numbers an artist sees. That is the honest behaviour — the alternative is a
+denormalised counter that drifts.
 
 ### Storage rules
 
@@ -413,11 +508,19 @@ Everything the code touches, and where it is created.
 | `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist`, `source`, `source_id` | `user_id`, `position`, `title`, `artist`, `source`, `source_id` |
 | `artists` | `id`, `artist_name` | `artist_name` (own row only) |
 | `tracks` | `id`, `artist_id`, `title`, `genre`, `cover_path`, `cover_thumb_path`, `size_bytes`, `status`, `created_at` | via `publish_track()`; `title`, `genre`, `cover_path`, `cover_thumb_path` directly |
+| `saved_tracks` | `user_id`, `track_id`, `created_at` (own rows) | `track_id` (own rows; `user_id` comes from its default) |
+| `artist_follows` | `user_id`, `artist_id`, `created_at` (own rows) | `artist_id` (own rows; `user_id` comes from its default) |
+| `track_plays` | **nothing** — `my_track_stats()` returns counts only | **nothing** — `record_play()` only |
 | `invites` | via `invite_is_redeemable()` only | via `redeem_invite()` only |
 | `signup_attempts` | via `check_rate_limit()` only | via `check_rate_limit()` only |
 
 `tracks.audio_path` is deliberately **not** in the read list: it never leaves
 the server. The feed and player only ever hold a signed URL.
+
+`track_plays` is the strictest case: no client can read it at all, and the only
+two doors are `record_play()` (write, own row) and `my_track_stats()` (aggregate,
+own tracks). Who listened to what is never exposed — not to other members, not
+to the artist, not to the person themselves.
 
 ## Being an artist
 
@@ -481,7 +584,15 @@ carries their own rate limit rather than the whole campus sharing one.
   grants. Current set: `is_member`, `generate_invite_code`,
   `invite_is_redeemable`, `redeem_invite`, `check_rate_limit`,
   `cleanup_rate_limit_rows`, `is_artist`, `enforce_published_track_limit`,
-  `publish_track`, `remove_my_track`.
+  `publish_track`, `remove_my_track`, `enforce_saved_track_limit`,
+  `enforce_follow_limit`, `record_play`, `my_track_stats`,
+  `my_follower_count`.
+- **Limits are enforced by triggers, not by the client.** 500 saves and 200
+  follows are checked in `enforce_saved_track_limit()` and
+  `enforce_follow_limit()`, each under its own transaction-scoped advisory lock
+  (seeds 1 and 2, so they cannot collide with the published-track limit's
+  seed 0). The client's constants only exist to say "you are at the limit"
+  before a pointless round trip.
 - `is_artist()` is granted to **anon as well as authenticated** on purpose.
   Storage evaluates insert policies for every role that can reach
   `storage.objects`, including anon; if anon cannot execute a function used in a

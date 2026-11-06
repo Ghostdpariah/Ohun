@@ -8,10 +8,15 @@ type YourTrackRowProps = {
   id: string;
   title: string;
   genre: string;
+  plays: number;
+  saves: number;
 };
 
 /**
- * One published track, with a two-step remove.
+ * One published track, with its counts and a two-step remove.
+ *
+ * The counts come from my_track_stats() (0012): aggregates over the caller's
+ * own tracks, never the identity of anyone who listened or saved.
  *
  * The first tap only opens the confirmation — the server action is not
  * reachable until the second tap confirms. Removal is irreversible from the
@@ -21,7 +26,13 @@ type YourTrackRowProps = {
  * The form itself is only mounted while confirming, which also means there is
  * no hidden submit button to fire by pressing Enter in another field.
  */
-export function YourTrackRow({ id, title, genre }: YourTrackRowProps) {
+export function YourTrackRow({
+  id,
+  title,
+  genre,
+  plays,
+  saves,
+}: YourTrackRowProps) {
   const [confirming, setConfirming] = useState(false);
 
   return (
@@ -33,7 +44,10 @@ export function YourTrackRow({ id, title, genre }: YourTrackRowProps) {
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-bold">{title}</p>
-          <p className="truncate text-[13px] text-muted">{genre} · Published</p>
+          <p className="truncate text-[13px] text-muted">
+            {genre} · {plays} {plays === 1 ? "play" : "plays"} · {saves}{" "}
+            {saves === 1 ? "save" : "saves"}
+          </p>
         </div>
 
         {confirming ? null : (

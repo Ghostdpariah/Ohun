@@ -79,6 +79,12 @@ begin
     execute p_sql;
     insert into public._role_probe (case_name, outcome) values (p_case, 'ok');
   exception
+    -- ASSERT_FAILURE is not covered by OTHERS: OTHERS deliberately excludes it
+    -- and QUERY_CANCELED. P0004 is ASSERT_FAILURE's SQLSTATE, and the product
+    -- raises P0004 for deliberate refusals, so a probe expecting one would
+    -- escape the handler and abort the script. Body identical on purpose.
+    when assert_failure then
+      insert into public._role_probe (case_name, outcome) values (p_case, sqlstate);
     when others then
       insert into public._role_probe (case_name, outcome) values (p_case, sqlstate);
   end;
@@ -98,6 +104,12 @@ begin
     execute format('select count(*) from (%s) t', p_sql) into v_count;
     insert into public._role_probe (case_name, outcome) values (p_case, v_count::text);
   exception
+    -- ASSERT_FAILURE is not covered by OTHERS: OTHERS deliberately excludes it
+    -- and QUERY_CANCELED. P0004 is ASSERT_FAILURE's SQLSTATE, and the product
+    -- raises P0004 for deliberate refusals, so a probe expecting one would
+    -- escape the handler and abort the script. Body identical on purpose.
+    when assert_failure then
+      insert into public._role_probe (case_name, outcome) values (p_case, sqlstate);
     when others then
       insert into public._role_probe (case_name, outcome) values (p_case, sqlstate);
   end;

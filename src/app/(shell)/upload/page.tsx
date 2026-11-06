@@ -46,6 +46,12 @@ export default async function UploadPage({
         <h1 className="text-[22px] font-extrabold tracking-[-0.4px]">
           Upload
         </h1>
+
+        {/* my_follower_count() (0012): a count, never who follows you. */}
+        <span className="ml-auto rounded-full bg-surface-2 px-3 py-1 text-[12px] font-bold text-muted">
+          {data.followerCount}{" "}
+          {data.followerCount === 1 ? "follower" : "followers"}
+        </span>
       </header>
 
       {errorMessage ? (

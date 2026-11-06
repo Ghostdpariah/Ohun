@@ -42,6 +42,35 @@ export const MAX_COVER_SOURCE_BYTES = 15_728_640; // 15 MB
  */
 export const MAX_PUBLISHED_TRACKS = 5;
 
+/**
+ * Save and follow limits. Mirrors enforce_saved_track_limit() and
+ * enforce_follow_limit() in 0011. The client uses these to say "you are at the
+ * limit" instead of letting the write fail with a raised exception.
+ */
+export const MAX_SAVES = 500;
+export const MAX_FOLLOWS = 200;
+
+/**
+ * Seconds of playback before a play is reported. The brief says 30 seconds or
+ * the end of the track, whichever comes first; record_play() (0012) then
+ * ignores repeats inside 30 minutes. Wall-clock while playing, not media
+ * position, so seeking around does not inflate the count.
+ */
+export const PLAY_COUNT_AFTER_SECONDS = 30;
+
+/**
+ * The duplicate window inside record_play() (0012), mirrored on the client.
+ *
+ * The player remembers which tracks it has reported so it does not call the
+ * function for nothing. After this long, that memory is stale — the database
+ * would accept a new row — so the player forgets the track and lets a replay
+ * be counted again.
+ */
+export const PLAY_REPORT_WINDOW_MS = 30 * 60 * 1000;
+
+/** How long a failed save/follow message stays on screen. */
+export const ENGAGEMENT_ERROR_MS = 4000;
+
 /** Cover resize targets, in CSS pixels. */
 export const COVER_FULL_PX = 1024;
 export const COVER_THUMB_PX = 192;

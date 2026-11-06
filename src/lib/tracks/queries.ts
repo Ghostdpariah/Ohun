@@ -3,10 +3,12 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
+import type { TrackGenre } from "@/lib/tracks/constants";
 import type { DbError } from "@/lib/profile/queries";
 
 export type FeedTrack = {
   id: string;
+  artist_id: string;
   title: string;
   genre: string;
   artist_name: string;
@@ -27,6 +29,9 @@ export type UploadPageTrack = {
   status: string;
   created_at: string;
   cover_thumb_path: string | null;
+  /** From my_track_stats() — counts only, never identities. */
+  plays: number;
+  saves: number;
 };
 
 /**
@@ -43,6 +48,8 @@ export type UploadPageData = {
   tracks: UploadPageTrack[];
   /** Published tracks only — the number the publish limit is measured against. */
   publishedCount: number;
+  /** From my_follower_count() — a count, never a list. */
+  followerCount: number;
 };
 
 export type UploadPageResult =
@@ -71,11 +78,17 @@ function toDbError(error: {
 
 /**
  * Fetches published tracks newest-first, with the artist name joined from
- * the artists table.
+ * the artists table, optionally narrowed to one genre.
  *
- * `hero` is the newest published track. It is also the first element of
- * `tracks`: the hero card spotlights that track rather than replacing it, so
- * the newest upload is still reachable by scrolling the list like any other.
+ * `hero` is the newest published track — of the filtered set, when a genre is
+ * chosen. It is also the first element of `tracks`: the hero card spotlights
+ * that track rather than replacing it, so the newest upload is still reachable
+ * by scrolling the list like any other.
+ *
+ * The filter runs in SQL rather than over the fetched page. Filtering in
+ * JavaScript would mean "the newest 100 tracks overall, then narrow", which
+ * silently loses an older track whose genre has nothing newer — the chips
+ * would claim a genre is empty when it is not.
  *
  * RLS: tracks_select_published lets members see published tracks, and
  * artists_select_members lets them see all artist rows. The join is safe
@@ -83,15 +96,21 @@ function toDbError(error: {
  *
  * audio_path is deliberately not selected. The feed never needs it.
  */
-export async function getFeedData(): Promise<FeedResult> {
+export async function getFeedData(
+  genre?: TrackGenre | null,
+): Promise<FeedResult> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
+  const base = supabase
     .from("tracks")
     .select(
       `${selectList("tracks")},artists:artist_id(artist_name)`,
     )
-    .eq("status", "published")
+    .eq("status", "published");
+
+  const filtered = genre ? base.eq("genre", genre) : base;
+
+  const { data, error } = await filtered
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -106,6 +125,7 @@ export async function getFeedData(): Promise<FeedResult> {
 
   const rows = (data ?? []) as unknown as Array<{
     id: string;
+    artist_id: string;
     title: string;
     genre: string;
     cover_path: string | null;
@@ -118,6 +138,7 @@ export async function getFeedData(): Promise<FeedResult> {
 
   const tracks: FeedTrack[] = rows.map((row) => ({
     id: row.id,
+    artist_id: row.artist_id,
     title: row.title,
     genre: row.genre,
     artist_name: row.artists?.artist_name ?? "Unknown artist",
@@ -159,6 +180,7 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
         artistName: null,
         tracks: [],
         publishedCount: 0,
+        followerCount: 0,
       },
     };
   }
@@ -188,6 +210,7 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
         artistName: null,
         tracks: [],
         publishedCount: 0,
+        followerCount: 0,
       },
     };
   }
@@ -229,7 +252,7 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
   }
 
   const tracks: UploadPageTrack[] = (
-    (trackRows ?? []) as unknown as UploadPageTrack[]
+    (trackRows ?? []) as unknown as Omit<UploadPageTrack, "plays" | "saves">[]
   ).map((row) => ({
     id: row.id,
     title: row.title,
@@ -237,7 +260,67 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
     status: row.status,
     created_at: row.created_at,
     cover_thumb_path: row.cover_thumb_path,
+    plays: 0,
+    saves: 0,
   }));
+
+  // Counts for the caller's own tracks, and their follower count. Both are
+  // SECURITY DEFINER functions: track_plays and artist_follows have no client
+  // grants, so these are the only doors.
+  //
+  // A failure here is not "zero". Rendering 0 plays over a broken function
+  // would look like a quiet week rather than a schema fault, so it surfaces
+  // like every other query failure on this page.
+  const [statsResult, followerResult] = await Promise.all([
+    supabase.rpc("my_track_stats"),
+    supabase.rpc("my_follower_count"),
+  ]);
+
+  if (statsResult.error) {
+    logServerError("upload:my_track_stats", statsResult.error);
+    return {
+      status: "error",
+      table: "my_track_stats",
+      error: toDbError(statsResult.error),
+    };
+  }
+
+  if (followerResult.error) {
+    logServerError("upload:my_follower_count", followerResult.error);
+    return {
+      status: "error",
+      table: "my_follower_count",
+      error: toDbError(followerResult.error),
+    };
+  }
+
+  // my_track_stats() returns a row per own track, zeros included, so a missing
+  // entry would mean the two reads disagree — the default of 0 covers it
+  // without pretending the count is real.
+  const statsByTrack = new Map<
+    string,
+    { plays: number; saves: number }
+  >();
+
+  for (const row of (statsResult.data ?? []) as unknown as Array<{
+    track_id: string;
+    plays: number | string;
+    saves: number | string;
+  }>) {
+    statsByTrack.set(row.track_id, {
+      plays: Number(row.plays) || 0,
+      saves: Number(row.saves) || 0,
+    });
+  }
+
+  const withStats = tracks.map((track) => {
+    const stats = statsByTrack.get(track.id);
+    return {
+      ...track,
+      plays: stats?.plays ?? 0,
+      saves: stats?.saves ?? 0,
+    };
+  });
 
   return {
     status: "ok",
@@ -245,10 +328,11 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
       userId: user.id,
       isArtist: true,
       artistName,
-      tracks,
+      tracks: withStats,
       // Counted from the rows just fetched rather than a separate count query:
       // the list is the artist's whole catalogue, so the two cannot disagree.
-      publishedCount: tracks.filter((t) => t.status === "published").length,
+      publishedCount: withStats.filter((t) => t.status === "published").length,
+      followerCount: Number(followerResult.data) || 0,
     },
   };
 }

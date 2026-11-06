@@ -43,6 +43,8 @@ export function YourTracks({ tracks }: YourTracksProps) {
               id={track.id}
               title={track.title}
               genre={track.genre}
+              plays={track.plays}
+              saves={track.saves}
             />
           ))}
         </ul>
@@ -63,7 +65,9 @@ export function YourTracks({ tracks }: YourTracksProps) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-bold">{track.title}</p>
                   <p className="truncate text-[12px] text-muted">
-                    {track.genre} · Removed
+                    {track.genre} · {track.plays}{" "}
+                    {track.plays === 1 ? "play" : "plays"} · {track.saves}{" "}
+                    {track.saves === 1 ? "save" : "saves"} · Removed
                   </p>
                 </div>
               </li>

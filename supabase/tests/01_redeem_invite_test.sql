@@ -143,10 +143,36 @@ select is(
 
 -- Already a member: refuse and let the transaction roll back. Nothing is
 -- released by hand, and no extra codes are issued.
-select throws_ok(
-  $$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$,
-  'P0004',
-  'already_member',
+--
+-- Not throws_ok() here. pgTAP's throws_ok catches with WHEN OTHERS, and OTHERS
+-- does not cover ASSERT_FAILURE — which is exactly what SQLSTATE P0004 is.
+-- redeem_invite() raises already_member with P0004, so the exception would
+-- escape the assertion and abort the whole script instead of reporting a
+-- result. (The P0003 and P0002 cases below are fine: OTHERS does catch those.)
+--
+-- _raised() returns the SQLSTATE and message as text so the case can be
+-- asserted with is(). Its two handlers are identical on purpose:
+-- assert_failure is listed separately only because OTHERS will not match it.
+create or replace function public._raised(p_sql text)
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception
+  when assert_failure then
+    return sqlstate || ' ' || sqlerrm;
+  when others then
+    return sqlstate || ' ' || sqlerrm;
+end;
+$$;
+
+select is(
+  public._raised($$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$),
+  'P0004 already_member',
   'a user who already has a profile is refused'
 );
 

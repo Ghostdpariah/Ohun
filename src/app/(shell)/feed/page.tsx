@@ -3,10 +3,14 @@ import { Upload } from "lucide-react";
 import { FeedHeader } from "@/components/feed/feed-header";
 import { FeedHero } from "@/components/feed/feed-hero";
 import { FeedTrackRow } from "@/components/feed/feed-track-row";
-import { FeedPlayer } from "@/components/feed/feed-player";
+import { FeedQueue } from "@/components/feed/feed-queue";
+import { GenreChips } from "@/components/feed/genre-chips";
+import { SaveErrorBanner } from "@/components/feed/save-error-banner";
 import { DatabaseError } from "@/components/database-error";
 import { getFeedData, type FeedTrack } from "@/lib/tracks/queries";
 import { coverPublicUrl } from "@/lib/tracks/storage";
+import { isTrackGenre } from "@/lib/tracks/constants";
+import type { PlayerTrack } from "@/components/player/queue";
 
 /**
  * The track data the feed components need, with the cover URL already
@@ -21,13 +25,6 @@ type FeedTrackView = {
   cover_url: string | null;
 };
 
-type PlayerTrackView = {
-  id: string;
-  title: string;
-  artist_name: string;
-  cover_url: string | null;
-};
-
 function toView(track: FeedTrack): FeedTrackView {
   return {
     id: track.id,
@@ -38,17 +35,36 @@ function toView(track: FeedTrack): FeedTrackView {
   };
 }
 
-function toPlayerView(track: FeedTrack): PlayerTrackView {
+/**
+ * The queue entry. The player needs the artist id (to follow), both cover
+ * sizes (thumb for the mini-player, full for Now Playing and Media Session)
+ * and the publish date (for the "New this week" label).
+ */
+function toPlayerTrack(track: FeedTrack): PlayerTrack {
   return {
     id: track.id,
     title: track.title,
     artist_name: track.artist_name,
+    artist_id: track.artist_id,
+    genre: track.genre,
     cover_url: coverPublicUrl(track.cover_thumb_path),
+    cover_full_url: coverPublicUrl(track.cover_path),
+    created_at: track.created_at,
   };
 }
 
-export default async function FeedPage() {
-  const result = await getFeedData();
+export default async function FeedPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ genre?: string }>;
+}) {
+  const { genre: genreParam } = await searchParams;
+
+  // An unknown value in the URL is treated as All rather than as an empty
+  // genre: a typo should not look like a genre nobody has uploaded to.
+  const genre = isTrackGenre(genreParam) ? genreParam : null;
+
+  const result = await getFeedData(genre);
 
   if (result.status === "error") {
     return <DatabaseError table={result.table} error={result.error} />;
@@ -58,14 +74,31 @@ export default async function FeedPage() {
 
   // The hero is tracks[0]. Both the card and the list render from the same
   // array, so the newest track is shown twice on purpose: once as the
-  // spotlight, once as a normal row.
+  // spotlight, once as a normal row. With a genre selected, both follow it.
   const heroView = hero ? toView(hero) : null;
   const trackViews = tracks.map(toView);
-  const playerTracks = tracks.map(toPlayerView);
+
+  // The queue is the list in feed order, hero included. It is the filtered
+  // array, so next/previous walk what is on screen — and because the provider
+  // tracks the current track by id, replacing the queue never interrupts it.
+  const queue = tracks.map(toPlayerTrack);
+
+  // What Now Playing says above the cover. The queue is the feed, narrowed by
+  // whichever chip is selected, so the label has to name that narrowing — a
+  // fixed "Fresh from campus" would claim a Gospel queue was everything.
+  const queueLabel = genre
+    ? `Fresh from campus · ${genre}`
+    : "Fresh from campus";
 
   return (
     <div className="pb-4">
+      <FeedQueue tracks={queue} label={queueLabel} />
+
       <FeedHeader />
+
+      <GenreChips active={genre} />
+
+      <SaveErrorBanner />
 
       {/* Upload link for artists — visible to everyone, the upload page
           explains the artist requirement to non-artists. */}
@@ -87,7 +120,9 @@ export default async function FeedPage() {
 
       {trackViews.length === 0 ? (
         <p className="px-5 py-8 text-center text-sm text-muted">
-          No tracks yet. Be the first to share something.
+          {genre
+            ? `No tracks in ${genre} yet`
+            : "No tracks yet. Be the first to share something."}
         </p>
       ) : (
         <ul className="px-3">
@@ -98,8 +133,6 @@ export default async function FeedPage() {
           ))}
         </ul>
       )}
-
-      <FeedPlayer tracks={playerTracks} />
     </div>
   );
 }

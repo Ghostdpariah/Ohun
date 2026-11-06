@@ -9,7 +9,9 @@
  *
  * Tables the app only reaches through SECURITY DEFINER functions are not
  * listed: `invites` (invite_is_redeemable, redeem_invite) and
- * `signup_attempts` (check_rate_limit) are never queried directly.
+ * `signup_attempts` (check_rate_limit) are never queried directly. So is
+ * `track_plays`: it has no client grants at all, and its only ways in and out
+ * are record_play() and my_track_stats() (0012).
  *
  * Adding a column here without adding it in a migration makes check:schema
  * fail. Adding it in a migration without listing it here is allowed but
@@ -61,6 +63,16 @@ export const SCHEMA_CONTRACT = {
       "created_at",
     ],
     write: ["title", "genre", "cover_path", "cover_thumb_path"],
+  },
+  saved_tracks: {
+    read: ["user_id", "track_id", "created_at"],
+    // user_id is not writable: it is filled by its auth.uid() default, and the
+    // column grant covers track_id only. See 0011.
+    write: ["track_id"],
+  },
+  artist_follows: {
+    read: ["user_id", "artist_id", "created_at"],
+    write: ["artist_id"],
   },
 } as const;
 

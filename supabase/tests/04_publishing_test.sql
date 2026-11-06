@@ -1,13 +1,22 @@
 -- pgTAP: M3a publishing rules.
 --
--- MUST run inside a transaction, because it uses SET LOCAL ROLE:
+-- Paste this between "begin;" and nothing else — there is no rollback line:
 --
 --   begin;
 --   <paste this whole file>
---   rollback;
 --
--- Running it outside a transaction silently loses the role switch and every
--- assertion below would pass for the wrong reason.
+-- The last statement raises an exception, which aborts the transaction and
+-- discards everything: fixtures, probe table, temp table and all. Nothing is
+-- kept. That RAISE is also how the results reach you: the Supabase SQL Editor
+-- shows only the last statement's result, so every assertion appends a line to
+-- a temp table and the exception message carries the whole transcript.
+--
+-- The results appear as the text of a red error. Read it line by line; any
+-- line starting "not ok" is a failure, and the line after it says which case.
+--
+-- MUST run inside a transaction, because it uses SET LOCAL ROLE. Running it
+-- outside one silently loses the role switch and every assertion below would
+-- pass for the wrong reason.
 --
 -- What this file does NOT test: the storage.objects policies are exercised by
 -- running the same USING expression they contain, because a real DELETE against
@@ -16,6 +25,10 @@
 -- drift, the test stops proving anything. That is noted at each case.
 
 create extension if not exists pgtap with schema extensions;
+
+-- Collects the TAP lines. The editor shows only the last statement, so each
+-- assertion appends here and the final RAISE reads the whole table back.
+create temp table _tap (n serial, line text);
 
 set search_path = public, extensions;
 
@@ -45,8 +58,8 @@ delete from public.artists where id in (
 delete from auth.users where id in (
   'aaaa1111-0000-0000-0000-000000000001',
   'bbbb2222-0000-0000-0000-000000000002',
-  'mmmm3333-0000-0000-0000-000000000003',
-  'xxxx4444-0000-0000-0000-000000000004'
+  'cccc3333-0000-0000-0000-000000000003',
+  'dddd4444-0000-0000-0000-000000000004'
 );
 
 insert into auth.users (
@@ -63,11 +76,11 @@ values
    'authenticated', 'authenticated', 'artist.b@example.edu', '',
    now(), now(), now()),
   ('00000000-0000-0000-0000-000000000000',
-   'mmmm3333-0000-0000-0000-000000000003',
+   'cccc3333-0000-0000-0000-000000000003',
    'authenticated', 'authenticated', 'member.m@example.edu', '',
    now(), now(), now()),
   ('00000000-0000-0000-0000-000000000000',
-   'xxxx4444-0000-0000-0000-000000000004',
+   'dddd4444-0000-0000-0000-000000000004',
    'authenticated', 'authenticated', 'outsider.x@example.edu', '',
    now(), now(), now());
 
@@ -75,7 +88,7 @@ insert into public.profiles (id, display_name)
 values
   ('aaaa1111-0000-0000-0000-000000000001', 'Artist A'),
   ('bbbb2222-0000-0000-0000-000000000002', 'Artist B'),
-  ('mmmm3333-0000-0000-0000-000000000003', 'Member M');
+  ('cccc3333-0000-0000-0000-000000000003', 'Member M');
 
 insert into public.artists (id, artist_name)
 values
@@ -116,9 +129,13 @@ from generate_series(1, 4) as n;
 -- The audio object a published track points at must exist for the policy test
 -- to be meaningful. Inserted directly: this is a storage table, and the point
 -- is the policy, not the upload path.
-delete from storage.objects where name like
-  'aaaa1111-0000-0000-0000-000000000001/%';
-
+--
+-- No DELETE first. Supabase blocks direct deletes on its storage tables, and
+-- this transaction never commits, so there is nothing to clear — the insert is
+-- the only statement needed. `on conflict do nothing` keeps it re-runnable if a
+-- previous run somehow left the row behind. No conflict target is named: the
+-- unique index belongs to storage, and naming it would tie this test to
+-- Supabase's internal naming.
 insert into storage.objects (bucket_id, name, owner_id, metadata)
 values (
   'audio',
@@ -126,7 +143,8 @@ values (
     || '00000000-0000-0000-0000-0000000000a1.mp3',
   'aaaa1111-0000-0000-0000-000000000001',
   jsonb_build_object('size', 1024, 'mimetype', 'audio/mpeg')
-);
+)
+on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Probe harness, same shape as 03_rls_and_grants_test.sql.
@@ -135,11 +153,34 @@ drop table if exists public._role_probe;
 
 create table public._role_probe (
   case_name text primary key,
-  outcome text not null
+  outcome text not null,
+  -- The SQLSTATE's message, plus the identity the probe ran as:
+  --   'caller=<uuid|anon> msg=<sqlerrm>'
+  -- Never asserted on: `outcome` is what the tests compare, and it stays
+  -- exactly 'ok' or the five-character SQLSTATE. Recorded so a case that ran as
+  -- the wrong user is visible in the report instead of having to be inferred
+  -- from the outcome — claims are transaction-scoped, so a section that forgets
+  -- to set them silently inherits the previous section's user.
+  detail text
 );
 
-grant insert, select on public._role_probe to anon, authenticated;
+-- update is required by ON CONFLICT DO UPDATE below. Without it the upsert
+-- would raise 42501 from inside the handler, which is the one place a handler
+-- cannot protect itself.
+grant insert, update, select on public._role_probe to anon, authenticated;
 
+-- Records one probe's outcome, and never raises.
+--
+-- Two guarantees, because a PL/pgSQL exception handler only protects the block
+-- it belongs to:
+--
+--   * the EXECUTE sits inside the block, so a refusal — publish_track raising
+--     P0004, a policy denying an INSERT — becomes data instead of aborting the
+--     script;
+--   * the recording upserts. An exception raised INSIDE an exception handler is
+--     not caught by that same handler, so a bare INSERT here would be the one
+--     line able to take the whole file down: a repeated case name would raise
+--     23505 from the handler and escape. ON CONFLICT removes that possibility.
 create or replace function public._probe(p_case text, p_sql text)
 returns void
 language plpgsql
@@ -149,10 +190,44 @@ as $$
 begin
   begin
     execute p_sql;
-    insert into public._role_probe (case_name, outcome) values (p_case, 'ok');
+
+    insert into public._role_probe (case_name, outcome, detail)
+    values (
+      p_case,
+      'ok',
+      'caller=' || coalesce((select auth.uid())::text, 'anon')
+    )
+    on conflict (case_name) do update
+      set outcome = excluded.outcome,
+          detail  = excluded.detail;
   exception
+    -- ASSERT_FAILURE is not covered by OTHERS: OTHERS deliberately excludes it
+    -- and QUERY_CANCELED. P0004 is ASSERT_FAILURE's SQLSTATE, and the product
+    -- raises P0004 for a deliberate refusal, so without this branch the
+    -- refusal would escape the handler and abort the script instead of being
+    -- recorded. The body is identical to the one below on purpose.
+    when assert_failure then
+      insert into public._role_probe (case_name, outcome, detail)
+      values (
+        p_case,
+        sqlstate,
+        'caller=' || coalesce((select auth.uid())::text, 'anon')
+          || ' msg=' || coalesce(sqlerrm, '?')
+      )
+      on conflict (case_name) do update
+        set outcome = excluded.outcome,
+            detail  = excluded.detail;
     when others then
-      insert into public._role_probe (case_name, outcome) values (p_case, sqlstate);
+      insert into public._role_probe (case_name, outcome, detail)
+      values (
+        p_case,
+        sqlstate,
+        'caller=' || coalesce((select auth.uid())::text, 'anon')
+          || ' msg=' || coalesce(sqlerrm, '?')
+      )
+      on conflict (case_name) do update
+        set outcome = excluded.outcome,
+            detail  = excluded.detail;
   end;
 end;
 $$;
@@ -168,10 +243,44 @@ declare
 begin
   begin
     execute format('select count(*) from (%s) t', p_sql) into v_count;
-    insert into public._role_probe (case_name, outcome) values (p_case, v_count::text);
+
+    insert into public._role_probe (case_name, outcome, detail)
+    values (
+      p_case,
+      v_count::text,
+      'caller=' || coalesce((select auth.uid())::text, 'anon')
+    )
+    on conflict (case_name) do update
+      set outcome = excluded.outcome,
+          detail  = excluded.detail;
   exception
+    -- ASSERT_FAILURE is not covered by OTHERS: OTHERS deliberately excludes it
+    -- and QUERY_CANCELED. P0004 is ASSERT_FAILURE's SQLSTATE, and the product
+    -- raises P0004 for a deliberate refusal, so without this branch the
+    -- refusal would escape the handler and abort the script instead of being
+    -- recorded. The body is identical to the one below on purpose.
+    when assert_failure then
+      insert into public._role_probe (case_name, outcome, detail)
+      values (
+        p_case,
+        sqlstate,
+        'caller=' || coalesce((select auth.uid())::text, 'anon')
+          || ' msg=' || coalesce(sqlerrm, '?')
+      )
+      on conflict (case_name) do update
+        set outcome = excluded.outcome,
+            detail  = excluded.detail;
     when others then
-      insert into public._role_probe (case_name, outcome) values (p_case, sqlstate);
+      insert into public._role_probe (case_name, outcome, detail)
+      values (
+        p_case,
+        sqlstate,
+        'caller=' || coalesce((select auth.uid())::text, 'anon')
+          || ' msg=' || coalesce(sqlerrm, '?')
+      )
+      on conflict (case_name) do update
+        set outcome = excluded.outcome,
+            detail  = excluded.detail;
   end;
 end;
 $$;
@@ -183,7 +292,7 @@ grant execute on function public._probe_count(text, text) to anon, authenticated
 -- 1. A non-artist cannot publish
 -- ---------------------------------------------------------------------------
 set local request.jwt.claims =
-  '{"sub":"mmmm3333-0000-0000-0000-000000000003","role":"authenticated"}';
+  '{"sub":"cccc3333-0000-0000-0000-000000000003","role":"authenticated"}';
 
 set local role authenticated;
 
@@ -192,7 +301,7 @@ select public._probe(
   $sql$
     select public.publish_track(
       'Nope', 'Hip-hop',
-      'mmmm3333-0000-0000-0000-000000000003/'
+      'cccc3333-0000-0000-0000-000000000003/'
         || '00000000-0000-0000-0000-0000000000c1.mp3',
       null, null, true
     )
@@ -223,6 +332,14 @@ select public._probe(
 -- Also: the path check constraints, reached by a direct insert done as the
 -- owner, must reject the same thing. This is the layer that would still hold
 -- if publish_track() were ever bypassed.
+--
+-- reset role is load-bearing. `authenticated` has no INSERT grant on
+-- public.tracks — 0009 revokes it and grants back only select and a
+-- column-scoped update — so as that role the statement would stop at 42501
+-- before any constraint was evaluated. The constraint is what this case is
+-- about, not the privilege.
+reset role;
+
 select public._probe(
   'foreign_folder_constraint',
   $sql$
@@ -244,8 +361,12 @@ select public._probe(
 set local request.jwt.claims =
   '{"sub":"aaaa1111-0000-0000-0000-000000000001","role":"authenticated"}';
 
+-- Deliberately no `set local role authenticated` here. That role cannot insert
+-- into public.tracks at all, so the statement would stop at 42501 before the
+-- trigger ran. As the owner it reaches enforce_published_track_limit(), which
+-- is the enforcement this case is about — and owner privileges are exactly what
+-- publish_track() runs with internally, since it is SECURITY DEFINER.
 reset role;
-set local role authenticated;
 
 select public._probe(
   'sixth_track',
@@ -265,8 +386,19 @@ select public._probe(
 -- ---------------------------------------------------------------------------
 -- 4. remove_my_track cannot touch another artist's track
 --
--- B is the caller here, from the previous block's role switch.
+-- B must be the caller, and the claims have to be set HERE. They were left at
+-- A by the previous section, and claims are transaction-scoped, so the old
+-- "from the previous block's role switch" assumption ran this as A: the call
+-- matched A's own row, removed it, and returned normally. That failed this
+-- assertion and silently took one of the five published tracks that cases 7
+-- and 12 count.
 -- ---------------------------------------------------------------------------
+set local request.jwt.claims =
+  '{"sub":"bbbb2222-0000-0000-0000-000000000002","role":"authenticated"}';
+
+reset role;
+set local role authenticated;
+
 -- B aiming at A's row: the id exists, belongs to someone else.
 select public._probe(
   'remove_other_artists_track',
@@ -344,7 +476,8 @@ values (
     || '00000000-0000-0000-0000-0000000000e1.mp3',
   'aaaa1111-0000-0000-0000-000000000001',
   jsonb_build_object('size', 512, 'mimetype', 'audio/mpeg')
-);
+)
+on conflict do nothing;
 
 set local role authenticated;
 
@@ -375,7 +508,7 @@ select public._probe(
   'duplicate_artist_name',
   $sql$
     insert into public.artists (id, artist_name)
-    values ('mmmm3333-0000-0000-0000-000000000003', '  artist a  ')
+    values ('cccc3333-0000-0000-0000-000000000003', '  artist a  ')
   $sql$
 );
 
@@ -384,14 +517,37 @@ select public._probe(
   'distinct_artist_name',
   $sql$
     insert into public.artists (id, artist_name)
-    values ('mmmm3333-0000-0000-0000-000000000003', 'Someone Else')
+    values ('cccc3333-0000-0000-0000-000000000003', 'Someone Else')
   $sql$
 );
 
 -- ---------------------------------------------------------------------------
 -- Assertions
 -- ---------------------------------------------------------------------------
+-- Evidence for the two remove cases: the outcome and the identity each probe
+-- ran as, both taken from what _probe() recorded at execution time. A TAP
+-- diagnostic line, not a test — it adds nothing to the plan.
+insert into _tap (line)
+select diag(
+  'remove probes — other_artists: '
+  || coalesce(
+       (select outcome || ' ' || coalesce(detail, 'no detail')
+          from public._role_probe
+         where case_name = 'remove_other_artists_track'),
+       'not recorded'
+     )
+  || ' | nonexistent: '
+  || coalesce(
+       (select outcome || ' ' || coalesce(detail, 'no detail')
+          from public._role_probe
+         where case_name = 'remove_nonexistent_track'),
+       'not recorded'
+     )
+  || ' — both should say caller=bbbb2222-0000-0000-0000-000000000002'
+);
+
 -- not_an_artist
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'member_publish'),
   'P0002',
@@ -399,6 +555,7 @@ select is(
 );
 
 -- path_outside_artist_folder
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'foreign_folder'),
   'P0004',
@@ -406,6 +563,7 @@ select is(
 );
 
 -- tracks_audio_path_shape (check violation)
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'foreign_folder_constraint'),
   '23514',
@@ -413,6 +571,7 @@ select is(
 );
 
 -- track_limit_reached
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'sixth_track'),
   'P0005',
@@ -420,30 +579,35 @@ select is(
 );
 
 -- no row matched -> track_not_found
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'remove_other_artists_track'),
   'P0008',
   'remove_my_track refuses another artist''s track'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'remove_nonexistent_track'),
   'P0008',
   'remove_my_track refuses an id that belongs to nobody'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'a_still_published'),
   '5',
   'the other artist''s track is still published after a refused removal'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'delete_published_audio'),
   '0',
   'the delete policy does not admit audio a published track uses'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'delete_orphan_audio'),
   '1',
@@ -451,12 +615,14 @@ select is(
 );
 
 -- 23505 unique_violation
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'duplicate_artist_name'),
   '23505',
   'two artists cannot share a name regardless of case or padding'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'distinct_artist_name'),
   'ok',
@@ -464,6 +630,7 @@ select is(
 );
 
 -- The limit trigger must not have leaked a row through its RAISE.
+insert into _tap (line)
 select is(
   (select count(*)::int
      from public.tracks
@@ -473,9 +640,14 @@ select is(
   'exactly five published tracks exist after the rejected sixth'
 );
 
+insert into _tap (line)
 select * from finish();
 
--- Cleanup for runners that do not wrap in a transaction.
-drop table if exists public._role_probe;
-drop function if exists public._probe(text, text);
-drop function if exists public._probe_count(text, text);
+-- The results. This raises on purpose: the message is the transcript, and the
+-- exception aborts the transaction so nothing above is committed.
+do $$
+begin
+  raise exception E'\n%',
+    (select string_agg(line, E'\n' order by n) from _tap);
+end
+$$;

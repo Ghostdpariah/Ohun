@@ -1,4 +1,7 @@
+"use client";
+
 import { Play } from "lucide-react";
+import { usePlayer } from "@/components/player/player-provider";
 
 type FeedHeroProps = {
   track: {
@@ -12,15 +15,16 @@ type FeedHeroProps = {
 
 /**
  * The gold hero card at the top of the feed, showing the newest published
- * track.
+ * track — or the newest in the selected genre.
  *
  * The cover is a plain <img> with width, height, loading="lazy" and
  * decoding="async" if a cover_url exists, otherwise the decorative SVG
  * from the placeholder design.
  *
- * Tapping play triggers the feed player to load this track.
+ * Play goes through the provider, which owns the audio element.
  */
 export function FeedHero({ track }: FeedHeroProps) {
+  const { play } = usePlayer();
   return (
     <section
       aria-labelledby="new-drop-title"
@@ -65,7 +69,7 @@ export function FeedHero({ track }: FeedHeroProps) {
       <button
         type="button"
         aria-label={`Play ${track.title}`}
-        data-play-track-id={track.id}
+        onClick={() => play(track.id)}
         className="absolute bottom-5 right-5 flex size-14 items-center justify-center rounded-full bg-on-accent text-white"
       >
         <Play aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} />
