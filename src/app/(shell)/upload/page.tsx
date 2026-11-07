@@ -44,7 +44,7 @@ export default async function UploadPage({
           <ChevronLeft aria-hidden="true" size={22} strokeWidth={2} />
         </Link>
         <h1 className="text-[22px] font-extrabold tracking-[-0.4px]">
-          Upload
+          Your studio
         </h1>
 
         {/* my_follower_count() (0012): a count, never who follows you. */}

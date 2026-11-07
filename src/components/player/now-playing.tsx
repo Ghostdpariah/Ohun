@@ -75,7 +75,7 @@ export function NowPlaying() {
   const followingThis = pendingFollowIds.has(current.artist_id);
 
   return (
-    <div className="flex min-h-dvh flex-col px-6 pb-8 pt-4">
+    <div className="mx-auto flex min-h-dvh w-full flex-col px-6 pb-8 pt-4">
       <header className="flex h-14 items-center justify-between">
         <button
           type="button"
@@ -91,7 +91,10 @@ export function NowPlaying() {
           <ChevronDown aria-hidden="true" size={22} strokeWidth={2} />
         </button>
 
-        <div className="min-w-0 text-center">
+        {/* flex-1, not just min-w-0: the label then spans exactly the space
+            between the close button and the spacer, so its text is centred on
+            the column rather than on whatever width the string happens to be. */}
+        <div className="min-w-0 flex-1 text-center">
           <p className="text-[12px] font-medium text-muted">Playing from</p>
           <p className="truncate text-sm font-bold">{sourceLabel}</p>
         </div>
@@ -100,8 +103,12 @@ export function NowPlaying() {
         <span aria-hidden="true" className="size-11" />
       </header>
 
-      {/* Cover, or the placeholder when the artist did not upload one. */}
-      <div className="mt-5">
+      {/* Cover, or the placeholder when the artist did not upload one.
+          Centring comes from the column: the wrapper is full width and the
+          page's px-6 is symmetric, so the art is inset equally on both sides.
+          mx-auto is belt-and-braces — a no-op at w-full, but it keeps the art
+          centred if a max-width is ever put on the wrapper. */}
+      <div className="mx-auto mt-5 w-full">
         {current.cover_full_url ? (
           <img
             src={current.cover_full_url}
@@ -109,10 +116,10 @@ export function NowPlaying() {
             width={1024}
             height={1024}
             decoding="async"
-            className="aspect-square w-full rounded-[24px] object-cover"
+            className="mx-auto aspect-square w-full rounded-[24px] object-cover"
           />
         ) : (
-          <div className="flex aspect-square w-full items-center justify-center rounded-[24px] bg-surface-2">
+          <div className="mx-auto flex aspect-square w-full items-center justify-center rounded-[24px] bg-surface-2">
             <AudioLines aria-hidden="true" size={64} className="text-muted" />
           </div>
         )}

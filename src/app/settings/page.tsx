@@ -65,7 +65,7 @@ export default async function SettingsPage() {
   ];
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-bg px-5 pb-10">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-10">
       <header className="flex h-[72px] items-center gap-3 pt-3">
         <Link
           href="/profile"

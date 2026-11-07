@@ -24,7 +24,10 @@ export const SCHEMA_CONTRACT = {
       "id",
       "display_name",
       "display_name_set",
-      "photo_url",
+      // 0013. The storage path, never a URL: it stays on the server and a
+      // signed URL is minted per render. photo_url (0001) is legacy and is
+      // deliberately not read any more.
+      "photo_path",
       "genres",
       "intents",
       "photo_visibility",

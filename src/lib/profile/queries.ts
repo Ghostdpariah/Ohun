@@ -10,7 +10,11 @@ export type ProfileRow = {
   display_name: string;
   /** False until the person picks a name. While false, never render the name. */
   display_name_set: boolean;
-  photo_url: string | null;
+  /**
+   * Storage path in the private avatars bucket (0013), never a URL. It does not
+   * leave the server: the page turns it into a short-lived signed URL.
+   */
+  photo_path: string | null;
   genres: string[];
   intents: string[];
   photo_visibility: PhotoVisibility;
@@ -28,6 +32,8 @@ export type ProfilePageData = {
   userId: string;
   profile: ProfileRow;
   songs: PinnedSong[];
+  /** Drives the "your picture appears on your artist page" line. */
+  isArtist: boolean;
 };
 
 export type DbError = { code: string; message: string };
@@ -79,7 +85,7 @@ export async function getProfilePageData(): Promise<ProfilePageResult> {
 
   if (!user) return { status: "no-profile" };
 
-  const [profileResult, songsResult] = await Promise.all([
+  const [profileResult, songsResult, artistResult] = await Promise.all([
     supabase
       .from("profiles")
       .select(selectList("profiles"))
@@ -90,6 +96,7 @@ export async function getProfilePageData(): Promise<ProfilePageResult> {
       .select(selectList("pinned_songs"))
       .eq("user_id", user.id)
       .order("position", { ascending: true }),
+    supabase.rpc("is_artist"),
   ]);
 
   if (profileResult.error) {
@@ -108,6 +115,16 @@ export async function getProfilePageData(): Promise<ProfilePageResult> {
     };
   }
 
+  // A failed is_artist() is not "not an artist". It hides one line of copy, but
+  // silently rendering the wrong answer is how a schema fault goes unnoticed.
+  if (artistResult.error) {
+    return {
+      status: "error",
+      table: "is_artist",
+      error: logAndWrap("is_artist", artistResult.error),
+    };
+  }
+
   const profile = profileResult.data as ProfileRow | null;
   if (!profile) return { status: "no-profile" };
 
@@ -119,6 +136,7 @@ export async function getProfilePageData(): Promise<ProfilePageResult> {
       // selectList() is a runtime string, so the typed client cannot infer the
       // row shape. The contract file is what guarantees the columns exist.
       songs: (songsResult.data ?? []) as unknown as PinnedSong[],
+      isArtist: Boolean(artistResult.data),
     },
   };
 }
