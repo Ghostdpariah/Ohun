@@ -2,15 +2,19 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/log";
+import { AVATAR_BUCKET } from "@/lib/profile/photo-shared";
 
-export const AVATAR_BUCKET = "avatars";
-export const AVATAR_MAX_BYTES = 1024 * 1024;
 /**
- * An hour is long enough for one page view and short enough that a copied URL
- * dies the same day. The page is server-rendered, so a fresh one is minted on
- * every navigation.
+ * Five minutes, not an hour. A photo is a thumbnail on a page that is rendered
+ * on the server and re-rendered on every navigation, so a short window costs
+ * nothing in practice and shrinks what a copied URL is worth. Track audio is
+ * different: a 3600-second URL there has to outlive a whole listening session
+ * (SIGNED_URL_SECONDS in lib/tracks/constants).
+ *
+ * Server-only, so it stays here rather than in photo-shared.ts: the browser has
+ * no reason to know how long a URL it cannot mint will live.
  */
-export const AVATAR_SIGNED_URL_SECONDS = 60 * 60;
+export const AVATAR_SIGNED_URL_SECONDS = 300;
 
 /**
  * Exchanges a storage path for a short-lived URL, using the viewer's own

@@ -14,6 +14,7 @@ import {
   isProfileErrorCode,
 } from "@/lib/profile/errors";
 import { getProfilePageData } from "@/lib/profile/queries";
+import { signedAvatarUrl } from "@/lib/profile/photo";
 
 export default async function ProfilePage({
   searchParams,
@@ -36,11 +37,15 @@ export default async function ProfilePage({
     redirect("/signup?error=invite_required");
   }
 
-  const { profile, songs } = result.data;
+  const { profile, songs, isArtist, userId } = result.data;
   const named = profile.display_name_set;
   const banner = isProfileErrorCode(error)
     ? PROFILE_ERROR_MESSAGES[error]
     : null;
+
+  // Minted here, on the server, with this member's own session. The path itself
+  // never reaches the client — only this expiring URL does.
+  const photoUrl = await signedAvatarUrl(profile.photo_path);
 
   return (
     <div className="px-5 pb-6">
@@ -75,7 +80,10 @@ export default async function ProfilePage({
         <>
           <IdentityCard
             displayName={profile.display_name}
-            photoUrl={profile.photo_url}
+            photoUrl={photoUrl}
+            hasPhoto={profile.photo_path !== null}
+            userId={userId}
+            isArtist={isArtist}
           />
 
           <div className="mt-6 flex items-baseline justify-between">

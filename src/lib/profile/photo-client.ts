@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import { AVATAR_BUCKET } from "@/lib/profile/photo";
+import { AVATAR_BUCKET, avatarPath } from "@/lib/profile/photo-shared";
 
 /**
  * Browser-side photo preparation and upload.
@@ -107,7 +107,7 @@ export async function uploadAvatar(
   blob: Blob,
 ): Promise<UploadedPhoto> {
   const supabase = createClient();
-  const path = `${userId}/${crypto.randomUUID()}.webp`;
+  const path = avatarPath(userId, crypto.randomUUID());
 
   const { error } = await supabase.storage
     .from(AVATAR_BUCKET)

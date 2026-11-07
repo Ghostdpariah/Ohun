@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { Play } from "lucide-react";
 import { usePlayer } from "@/components/player/player-provider";
 
 type FeedHeroProps = {
   track: {
     id: string;
+    artist_id: string;
     title: string;
     genre: string;
     artist_name: string;
@@ -62,7 +64,13 @@ export function FeedHero({ track }: FeedHeroProps) {
           {track.title}
         </h2>
         <p className="mt-1.5 text-sm font-bold">
-          {track.artist_name} · {track.genre}
+          <Link
+            href={`/artists/${track.artist_id}`}
+            className="underline-offset-2 hover:underline"
+          >
+            {track.artist_name}
+          </Link>
+          <span className="font-bold"> · {track.genre}</span>
         </p>
       </div>
 

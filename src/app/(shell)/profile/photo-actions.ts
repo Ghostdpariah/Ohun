@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
-import { AVATAR_BUCKET } from "@/lib/profile/photo";
+import {
+  AVATAR_BUCKET,
+  isAvatarPathFor,
+  photoErrorMessage,
+  type PhotoActionResult,
+} from "@/lib/profile/photo-shared";
 
 /**
  * Server actions for the profile photo.
@@ -19,23 +24,6 @@ import { AVATAR_BUCKET } from "@/lib/profile/photo";
  * The order is the point. Deleting first would leave the profile pointing at a
  * file that is gone if the database call then failed.
  */
-
-export type PhotoActionResult = { ok: true } | { ok: false; error: string };
-
-function messageForPhotoError(code: string | null | undefined): string {
-  switch (code) {
-    case "P0013":
-      return "That photo was not stored in your folder. Try uploading it again.";
-    case "P0014":
-      return "The upload did not finish. Try again.";
-    case "P0015":
-      return "That photo is too large. Try a smaller one.";
-    case "P0016":
-      return "That file is not a WebP. Use Chrome if this keeps happening.";
-    default:
-      return "We could not save that photo. Try again.";
-  }
-}
 
 /** The caller's current path, read before it is replaced. */
 async function readCurrentPath(
@@ -71,8 +59,9 @@ export async function setMyPhoto(path: string): Promise<PhotoActionResult> {
   }
 
   // A cheap refusal before the database sees anything. set_my_photo() checks
-  // the same thing properly; this only avoids the round trip.
-  if (!path.startsWith(`${user.id}/`)) {
+  // the same thing properly; this only avoids the round trip. The prefix test
+  // alone is not enough — it would accept <uid>/not-a-webp.
+  if (!isAvatarPathFor(user.id, path)) {
     return { ok: false, error: "That photo is not yours to set." };
   }
 
@@ -93,7 +82,7 @@ export async function setMyPhoto(path: string): Promise<PhotoActionResult> {
       .remove([path]);
     if (cleanupError) logServerError("avatars:cleanup_failed_upload", cleanupError);
 
-    return { ok: false, error: messageForPhotoError(error.code) };
+    return { ok: false, error: photoErrorMessage(error.code) };
   }
 
   // Only now is the previous object safe to delete.

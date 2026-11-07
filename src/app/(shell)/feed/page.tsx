@@ -3,7 +3,7 @@ import { Upload } from "lucide-react";
 import { FeedHeader } from "@/components/feed/feed-header";
 import { FeedHero } from "@/components/feed/feed-hero";
 import { FeedTrackRow } from "@/components/feed/feed-track-row";
-import { FeedQueue } from "@/components/feed/feed-queue";
+import { QueueSource } from "@/components/player/queue-source";
 import { GenreChips } from "@/components/feed/genre-chips";
 import { SaveErrorBanner } from "@/components/feed/save-error-banner";
 import { DatabaseError } from "@/components/database-error";
@@ -19,6 +19,7 @@ import type { PlayerTrack } from "@/components/player/queue";
  */
 type FeedTrackView = {
   id: string;
+  artist_id: string;
   title: string;
   genre: string;
   artist_name: string;
@@ -28,6 +29,7 @@ type FeedTrackView = {
 function toView(track: FeedTrack): FeedTrackView {
   return {
     id: track.id,
+    artist_id: track.artist_id,
     title: track.title,
     genre: track.genre,
     artist_name: track.artist_name,
@@ -92,7 +94,7 @@ export default async function FeedPage({
 
   return (
     <div className="pb-4">
-      <FeedQueue tracks={queue} label={queueLabel} />
+      <QueueSource tracks={queue} label={queueLabel} />
 
       <FeedHeader />
 

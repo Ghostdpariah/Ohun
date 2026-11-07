@@ -27,6 +27,10 @@ export const SCHEMA_CONTRACT = {
       // 0013. The storage path, never a URL: it stays on the server and a
       // signed URL is minted per render. photo_url (0001) is legacy and is
       // deliberately not read any more.
+      //
+      // Readable for your OWN row only — profiles_select_own (0001) closes the
+      // rest. Another artist's path comes from artist_photo_path() (0015), not
+      // from a select on this table; selecting it directly returns no row.
       "photo_path",
       "genres",
       "intents",

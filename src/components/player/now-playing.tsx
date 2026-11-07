@@ -1,16 +1,15 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   AudioLines,
-  ChevronDown,
   Heart,
   Pause,
   Play,
   SkipBack,
   SkipForward,
 } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 import { usePlayer } from "@/components/player/player-provider";
 import { SeekBar } from "@/components/player/seek-bar";
 import { isNewThisWeek } from "@/components/player/queue";
@@ -48,8 +47,6 @@ export function NowPlaying() {
     toggleFollow,
   } = usePlayer();
 
-  const router = useRouter();
-
   if (!current) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center px-8 text-center">
@@ -77,19 +74,7 @@ export function NowPlaying() {
   return (
     <div className="mx-auto flex min-h-dvh w-full flex-col px-6 pb-8 pt-4">
       <header className="flex h-14 items-center justify-between">
-        <button
-          type="button"
-          aria-label="Close player"
-          onClick={() => {
-            // A deep link into /now-playing has nothing to go back to; send
-            // those people to the feed rather than out of the app.
-            if (window.history.length > 1) router.back();
-            else router.push("/feed");
-          }}
-          className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
-        >
-          <ChevronDown aria-hidden="true" size={22} strokeWidth={2} />
-        </button>
+        <BackButton label="Close player" direction="down" />
 
         {/* flex-1, not just min-w-0: the label then spans exactly the space
             between the close button and the spacer, so its text is centred on
@@ -131,7 +116,12 @@ export function NowPlaying() {
             {current.title}
           </h1>
           <p className="mt-1 truncate text-[15px] text-muted">
-            {current.artist_name}
+            <Link
+              href={`/artists/${current.artist_id}`}
+              className="underline-offset-2 hover:underline"
+            >
+              {current.artist_name}
+            </Link>
           </p>
         </div>
 

@@ -39,6 +39,9 @@ signup form report that sign-in is not configured instead of crashing.
    | `supabase/migrations/0010_storage_buckets.sql` | `covers` and `audio` buckets and their object policies |
    | `supabase/migrations/0011_saved_tracks_follows.sql` | `saved_tracks`, `artist_follows`, 500/200 limits |
    | `supabase/migrations/0012_track_plays.sql` | `track_plays`, `record_play()`, `my_track_stats()`, `my_follower_count()` |
+   | `supabase/migrations/0013_avatars.sql` | `avatars` bucket, `profiles.photo_path`, `can_view_avatar()`, `set_my_photo()`, `clear_my_photo()` |
+   | `supabase/migrations/0014_artist_follower_count.sql` | `artist_follower_count()` |
+   | `supabase/migrations/0015_artist_photo_path.sql` | `artist_photo_path()` — one column, so `profiles` RLS stays closed |
 
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
@@ -305,8 +308,33 @@ the back gesture undoes it, and the queue always matches the rows on screen.
 Changing it never interrupts the playing track — the provider tracks the
 current track by id, not by position, so a new queue cannot re-point it.
 
-Not yet built: the genre filter and the row hearts (next step), play and save
-counts on the upload screen, and the follower count in its header.
+Not yet built: the report sheet (M5), so the artist page ships without a
+more-options control rather than with a dead one.
+
+**M3c — done** (code; migrations 0013–0015 are applied by you, not by the
+assistant). Profile photos and the public artist page.
+
+| Piece | Where |
+|---|---|
+| Avatar bucket, `photo_path`, visibility rule | `supabase/migrations/0013_avatars.sql` |
+| Follower count, artist photo reader | `0014`, `0015` |
+| Signed URLs (server, viewer's session) | `src/lib/profile/photo.ts` |
+| Crop / resize / WebP encode / upload (browser) | `src/lib/profile/photo-client.ts` |
+| Set and clear actions, ordering of deletes | `src/app/(shell)/profile/photo-actions.ts` |
+| Avatar button, remove control, artist line | `src/components/profile/identity-card.tsx` |
+| Artist page | `src/app/(shell)/artists/[id]/page.tsx`, `src/lib/artists/queries.ts` |
+| Play / Follow | `src/components/artist/artist-actions.tsx` |
+| Queue handoff, shared by feed and artist page | `src/components/player/queue-source.tsx` |
+
+The photo path never reaches a client component. A server component reads it,
+exchanges it for a **five-minute** signed URL (300 s — track audio stays at
+3600 s, because a URL there has to outlive a listening session), and passes only
+the URL down. A fresh one is minted on every request.
+
+Replacing a photo is ordered: upload, `set_my_photo`, then delete the old
+object. Removing is `clear_my_photo`, then delete. Doing either delete first
+would leave the profile pointing at a file that no longer exists if the database
+call then failed.
 
 ### First sign-in
 
@@ -335,7 +363,7 @@ Still stubbed, by design:
 ## Structure
 
 ```
-src/app/(shell)/          feed, upload, profile, now-playing + placeholder tabs, inside the shell
+src/app/(shell)/          feed, upload, profile, now-playing, artists/[id], placeholder tabs
 src/app/api/play/[id]/    playback route handler (signed URL redirect)
 src/app/settings/         Settings, outside the shell (no nav)
 src/app/signup/           signup page and its server action (join + sign in)
@@ -348,6 +376,7 @@ src/components/player/    provider (the audio element), mini-player, Now Playing
 src/components/upload/    upload form, cover processing, your-tracks, not-artist
 src/lib/profile/          vocabulary, validation, queries
 src/lib/tracks/           track vocabulary, errors, queries, cover, upload client, plays
+src/lib/artists/          artist page queries
 src/lib/social/           saves and follows (client writes through RLS)
 src/lib/schema-contract.ts  every table and column the app touches
 src/lib/auth/             shared post-verification onboarding
@@ -402,6 +431,7 @@ Everything the code touches, and where it is created.
 | `profiles` | `id`, `display_name`, `photo_url`, `is_admin`, `invited_by`, `created_at` | 0001 |
 | | `genres`, `intents`, `photo_visibility` | 0006 |
 | | `display_name_set` | 0007 |
+| | `photo_path` — legacy `photo_url` is unused and has no update grant | 0013 |
 | `invites` | `id`, `code`, `created_by`, `used_by`, `used_at`, `is_bootstrap`, `created_at` | 0001 |
 | `signup_attempts` | `bucket`, `key_hash`, `window_start`, `attempts` | 0003 |
 | `pinned_songs` | `id`, `user_id`, `position`, `title`, `artist`, `created_at` | 0006 |
@@ -433,6 +463,11 @@ Everything the code touches, and where it is created.
 | `record_play(uuid)` | SECURITY DEFINER | 0012 |
 | `my_track_stats()` | SECURITY DEFINER, returns `(track_id, plays, saves)` | 0012 |
 | `my_follower_count()` | SECURITY DEFINER, returns `bigint` | 0012 |
+| `can_view_avatar(uuid)` | SECURITY DEFINER, returns `boolean` | 0013 |
+| `set_my_photo(text)` | SECURITY DEFINER | 0013 |
+| `clear_my_photo()` | SECURITY DEFINER | 0013 |
+| `artist_follower_count(uuid)` | SECURITY DEFINER, returns `integer` | 0014 |
+| `artist_photo_path(uuid)` | SECURITY DEFINER, returns `text` | 0015 |
 
 ### Policies
 
@@ -445,6 +480,7 @@ Everything the code touches, and where it is created.
 | `tracks` | `tracks_select_published` (own rows regardless of status), `tracks_update_own` | 0009 |
 | `storage.objects` | `covers_read_members`, `covers_insert_own`, `covers_delete_own` | 0010 |
 | | `audio_read_members`, `audio_insert_own`, `audio_delete_own` | 0010 |
+| | `avatars_insert_own`, `avatars_delete_own`, `avatars_read_visible` (no update) | 0013 |
 | `saved_tracks` | `saved_tracks_select_own`, `_insert_own`, `_delete_own` | 0011 |
 | `artist_follows` | `artist_follows_select_own`, `_insert_own`, `_delete_own` | 0011 |
 | `track_plays` | **none** — RLS on, no policies, no grants | 0012 |
@@ -481,12 +517,25 @@ denormalised counter that drifts.
 |---|---|---|---|---|
 | `covers` | yes | 1 MB | `image/webp` | artists, own folder, `.webp`, insert only |
 | `audio` | **no** | 10 MB | `audio/mpeg`, `audio/mp4` | artists, own folder, `.mp3`/`.m4a`, insert only |
+| `avatars` | **no** | 1 MB | `image/webp` | members, own folder, `.webp`, insert only |
 
-- **No UPDATE policy on either bucket.** Nothing is overwritten, including your
-  own objects; a new upload is always a new name.
-- **Delete is artists-only, own folder only, and only for objects no track
-  references.** That last clause is what makes "failed publish deletes its
-  uploads" safe: cleanup can remove an orphan, never the file behind a row.
+- **No UPDATE policy on any bucket.** Nothing is overwritten, including your own
+  objects; a new upload is always a new name.
+- **Delete is artists-only for covers and audio, own folder only, and only for
+  objects no track references.** That last clause is what makes "failed publish
+  deletes its uploads" safe: cleanup can remove an orphan, never the file behind
+  a row. `avatars` is the exception: members may delete anything in their own
+  folder, because replacing or removing a photo is a normal thing to do.
+- **Reading an avatar goes through `can_view_avatar()`**, not a plain membership
+  test: members only, then the owner, then anyone for an artist. A malformed
+  folder name is mapped to `null` before the uuid cast, so it reads as "no"
+  rather than raising inside the policy.
+  **Two future changes land in that one function and nowhere else:** M4 adds the
+  matched-pair case (per `profiles.photo_visibility`), and M5 **must** make it
+  return `false` for blocked pairs — checked before the matched-pair branch, so
+  a block beats a match. Every reader of a photo, including the storage policy
+  and `artist_photo_path()`, goes through this function, which is why it is the
+  only place either rule needs to be written.
 - **Folder ownership is the rule.** `(storage.foldername(name))[1]` must equal
   `auth.uid()`. `owner_id` is not used: storage leaves it null on uploads that
   carry no owner claim, so it is not a reliable ownership test.
@@ -550,6 +599,25 @@ A removed track disappears from the feed immediately (the feed filters on
 `status = 'published'`) but stays readable by its own artist. Artists can do
 this for their own tracks in the app; this statement is for an admin acting on
 someone else's track, including one that has been reported.
+
+### Taking a profile photo down
+
+A reported photo is cleared the same way — the pointer goes, the file stays
+until you remove it:
+
+```sql
+update public.profiles set photo_path = null where id = '<profile id>';
+```
+
+**Then delete the object yourself, in the dashboard.** Storage → `avatars` →
+the `<profile id>/` folder → delete the file. The SQL above only clears the
+pointer; the image is still in the bucket until you do this, and anyone who
+already holds a signed URL can keep loading it until that URL expires (five
+minutes).
+
+The app cannot do this for you: there is no server-side "admin deletes anyone's
+photo" path, by design — the only delete policy is a member removing their own.
+Deleting the object in the dashboard is the intended escape hatch.
 
 
 ### Song search (M2.1)
