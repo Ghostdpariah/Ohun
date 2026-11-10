@@ -1,0 +1,35 @@
+# Ohun: campus music and people app
+
+"Ohun" is a working name. A mobile-first web app for university students (first OAU, Ile-Ife, Nigeria): campus artists upload tracks, members listen, build a taste profile, and get weekly matches with people who share their taste. Closed beta first. The user is the SOLE developer. The cofounder is a "manager" in the app (creates campaign links, approves artist requests) and owns user acquisition.
+
+Read in this order before doing anything: docs/STATUS.md, docs/DECISIONS.md, docs/SECURITY.md, docs/WORKFLOW.md, docs/ROADMAP.md. UI rules: design/README.md and design/tokens.css. If a doc contradicts the repo, trust the repo and tell the user.
+
+## How to work with the user
+- Direct and structured. Honest pushback is wanted. Lead with the uncomfortable truth. Tag claims [Certain] (hard evidence), [Likely] (strong inference), [Guessing] (filling gaps). No flattery, no filler, no "great question".
+- Anything the user must do outside the code (Supabase dashboard, DNS, terminal) gets numbered, beginner-friendly steps with exact commands. Plain straight quotes in commands (curly quotes broke a commit once). The shell is zsh on macOS: a wildcard that matches nothing is an error, so name files explicitly.
+- Do not over-engineer. Propose the smallest thing that works, but never trade away the security rules below.
+- Never create manual chores for a solo developer if a small feature removes them.
+
+## Stack
+Next.js 16 (App Router, Turbopack), React 19, TypeScript strict, Tailwind CSS v4 (CSS theme variables, no tailwind.config.js), shadcn/ui mapped to our tokens, Supabase (Postgres, Auth magic link, Storage, RLS) via @supabase/ssr, Resend SMTP (domain ohun.ng, sender on mail.ohun.ng), Cloudflare DNS, Vercel (not deployed yet). Route guards are in src/proxy.ts (Next 16 renamed middleware).
+Env (in .env.local, never read or print it): NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, RATE_LIMIT_PEPPER (server only, 32+ chars), NEXT_PUBLIC_SITE_URL (required in production).
+
+## Hard rules (non-negotiable)
+1. NEVER run anything against the Supabase project: no `supabase db push/reset/link`, no REST calls with keys, no scripts that connect. Write migrations to supabase/migrations and SHOW them before any app code that depends on them. The user reviews them (an independent reviewer reads them too) and runs them in the SQL editor.
+2. Never read .env*, never print secrets, never use or ask for the service_role key. There is none in this app by design.
+3. No `git push`, no force operations, no `rm -rf`. Commits only when asked. Never commit .env*.
+4. After writing code, list every table, column, function, policy and storage rule it uses and the migration that creates each one. A column used without a migration is a bug (this broke the app once: display_name_set). Update src/lib/schema-contract.ts only AFTER the user confirms the migration is applied.
+5. Server-only code (next/headers, supabase/server, "server-only") must never be imported, directly or transitively, by a "use client" file. Shared constants live in small shared modules.
+6. Do not claim verification anywhere: members are "Invited members". Nothing verifies OAU affiliation or age.
+
+Everything else is in docs/SECURITY.md. Read it before touching SQL.
+
+## Commands
+- `npm run dev` (the user runs it)
+- `npx tsc --noEmit` (must stay clean)
+- `npm run check:schema` prints SQL for the user to paste into the SQL editor; "No rows returned" means code and database agree
+- `npm run build` (the user must run it on their machine; it was never verified)
+- Tests are pgTAP files in supabase/tests; the user runs them in the SQL editor (see docs/WORKFLOW.md)
+
+## Design
+Light theme default, dark mode via [data-theme="dark"], Light/Dark/System in Settings. Use semantic tokens only, never raw hex in components. `--accent-fill` (gold) is background-only, always with `--on-accent` text; gold as TEXT uses `--accent-text` (blue in light, gold in dark). 390px mobile-first; on wide screens the app is a centered column of max 480px. Minimum touch target 44px. Screens: design/screens/*.html (reference only: rebuild as components, do not copy inline styles). If a screen is missing, ask.
