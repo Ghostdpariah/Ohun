@@ -2,6 +2,7 @@
 
 import { Play } from "lucide-react";
 import { usePlayer } from "@/components/player/player-provider";
+import { ShareIconButton } from "@/components/share/share-controls";
 import type { PlayerTrack } from "@/components/player/queue";
 
 type ArtistActionsProps = {
@@ -11,6 +12,13 @@ type ArtistActionsProps = {
   artistId: string;
   /** Hidden on your own page — you cannot follow yourself. */
   isSelf: boolean;
+  /**
+   * The artist's own invite link, already resolved to an absolute URL by the
+   * page. Null when the caller is not a member or the artist's link is
+   * switched off, and the control is then not rendered at all: a Share button
+   * that cannot work should not be on the screen.
+   */
+  shareUrl: string | null;
 };
 
 /**
@@ -28,6 +36,7 @@ export function ArtistActions({
   label,
   artistId,
   isSelf,
+  shareUrl,
 }: ArtistActionsProps) {
   const { play, setQueue, followedIds, pendingFollowIds, toggleFollow } =
     usePlayer();
@@ -68,6 +77,10 @@ export function ArtistActions({
           {following ? "Following" : "Follow"}
         </button>
       )}
+
+      {/* Icon-only, and 48px square. Three labelled buttons in this row would
+          each fall under the 44px minimum at 390px. */}
+      {shareUrl ? <ShareIconButton url={shareUrl} title={label} /> : null}
     </div>
   );
 }

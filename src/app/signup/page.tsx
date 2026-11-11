@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DatabaseError } from "@/components/database-error";
 import { SignupArt } from "@/components/signup/signup-art";
@@ -91,14 +92,25 @@ export default async function SignupPage({
       <SignupForm initialError={error} />
 
       <footer className="mt-auto pb-7 pt-10 text-center">
+        {/*
+          Invite links replaced per-person codes, so the thing to ask for is a
+          link rather than a code. There is deliberately nothing to click here:
+          we cannot hand out a link, and a button that only explains itself is
+          worse than a sentence that already has.
+        */}
         <p className="text-sm font-bold">
-          No code? Ask a friend who’s already in.
+          New here? Ask a friend for their invite link.
         </p>
         <p className="mt-2 text-xs leading-[1.45] text-muted">
           By continuing you agree to the{" "}
-          {/* Terms and Privacy screens are not in /design yet. */}
-          <span className="text-accent-text underline">Terms</span> and{" "}
-          <span className="text-accent-text underline">Privacy Policy</span>.
+          <Link href="/terms" className="text-accent-text underline">
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="text-accent-text underline">
+            Privacy Policy
+          </Link>
+          .
         </p>
       </footer>
     </main>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SlidersHorizontal } from "lucide-react";
+import { ChevronRight, SlidersHorizontal, UserPlus } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { IdentityCard } from "@/components/profile/identity-card";
 import { NameStep } from "@/components/profile/name-step";
@@ -99,6 +99,32 @@ export default async function ProfilePage({
           <PinnedSongs songs={songs} />
 
           <TasteChips genres={profile.genres} intents={profile.intents} />
+
+          {/*
+            A plain link, not a fetch. The counts live on /invite, and loading
+            my_member_link() here to put a number on a card would add an RPC to
+            the profile screen for something nobody has asked to see yet.
+          */}
+          <Link
+            href="/invite"
+            className="mt-6 flex items-center gap-3 rounded-[20px] bg-surface-1 p-4 transition-colors hover:bg-surface-2"
+          >
+            <UserPlus
+              aria-hidden="true"
+              size={24}
+              strokeWidth={2}
+              className="shrink-0 text-accent-text"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-extrabold">
+                Invite friends
+              </span>
+              <span className="mt-0.5 block text-[13px] leading-[1.45] text-muted">
+                Share your link and see how many people joined.
+              </span>
+            </span>
+            <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />
+          </Link>
 
           <PhotoVisibilitySelector value={profile.photo_visibility} />
 

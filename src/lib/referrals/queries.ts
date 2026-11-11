@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/log";
 import {
@@ -264,6 +265,20 @@ export async function getIsManager(): Promise<Result<boolean>> {
   return { status: "ok", data: data === true };
 }
 
+/**
+ * Request-scoped memoisation of the two role checks.
+ *
+ * React's cache() dedupes within a single render pass, so a page that gates a
+ * nav row on is_manager() and then renders a section behind the same check
+ * makes one RPC rather than two. It is per request — nothing survives to the
+ * next one, which is what you want for an authorisation check.
+ *
+ * Only the cached forms should be used from pages. The uncached ones stay
+ * exported for Server Actions, which run outside a render pass and should ask
+ * the database fresh every time rather than trust anything memoised.
+ */
+export const cachedIsManager = cache(getIsManager);
+
 export async function getIsAdmin(): Promise<Result<boolean>> {
   const supabase = await createClient();
 
@@ -273,6 +288,8 @@ export async function getIsAdmin(): Promise<Result<boolean>> {
 
   return { status: "ok", data: data === true };
 }
+
+export const cachedIsAdmin = cache(getIsAdmin);
 
 // ---------------------------------------------------------------------------
 // The manager surface

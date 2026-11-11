@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { DatabaseError } from "@/components/database-error";
+import { InviteFansCard } from "@/components/upload/invite-fans-card";
 import { NotArtistPage } from "@/components/upload/not-artist";
 import { UploadForm } from "@/components/upload/upload-form";
 import { YourTracks } from "@/components/upload/your-tracks";
@@ -79,6 +80,10 @@ export default async function UploadPage({
       />
 
       <YourTracks tracks={data.tracks} />
+
+      {/* Fetches my_artist_link() itself and renders nothing when there is no
+          link, so this page does not have to know anything about referrals. */}
+      <InviteFansCard />
     </div>
   );
 }

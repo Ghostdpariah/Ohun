@@ -4,13 +4,15 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { DatabaseError } from "@/components/database-error";
 import { signOut } from "@/app/settings/actions";
 import { getPhotoVisibility } from "@/lib/profile/queries";
+import { cachedIsManager } from "@/lib/referrals/queries";
 import { PHOTO_VISIBILITY_LABELS } from "@/lib/profile/constants";
 
 type Row = { label: string; value?: string; href?: string };
 
+// Both were inert placeholders until /terms and /privacy existed.
 const ABOUT_ROWS: Row[] = [
-  { label: "Upload terms" },
-  { label: "Privacy policy" },
+  { label: "Terms", href: "/terms" },
+  { label: "Privacy policy", href: "/privacy" },
 ];
 
 function SettingsRow({ label, value, href }: Row) {
@@ -46,13 +48,26 @@ function SettingsRow({ label, value, href }: Row) {
 export default async function SettingsPage() {
   // The photo-visibility setting lives on the profile screen; this row reports
   // the stored value and takes you there.
-  const visibility = await getPhotoVisibility();
+  //
+  // is_manager() goes through the request-scoped cached form, so if anything
+  // else on this page ever gates on the same check it costs one RPC, not two.
+  const [visibility, manager] = await Promise.all([
+    getPhotoVisibility(),
+    cachedIsManager(),
+  ]);
 
   if (visibility.status === "error") {
     return (
       <DatabaseError table={visibility.table} error={visibility.error} />
     );
   }
+
+  // A failed role check hides the row rather than taking the screen down. It
+  // is a navigation shortcut, and /admin/links enforces the real boundary
+  // itself — every function behind it raises manager_only. Erring towards
+  // hiding is also the safe direction: the alternative shows a door that
+  // refuses to open.
+  const isManager = manager.status === "ok" && manager.data;
 
   const privacyRows: Row[] = [
     {
@@ -86,6 +101,12 @@ export default async function SettingsPage() {
       <p className="mt-2 text-[13px] leading-[1.45] text-muted">
         Light is the default. System follows your phone’s setting.
       </p>
+
+      <h2 className="mb-1 mt-7 text-lg font-extrabold">Your link</h2>
+      <SettingsRow label="Invite friends" href="/invite" />
+      {isManager ? (
+        <SettingsRow label="Manage invite links" href="/admin/links" />
+      ) : null}
 
       <h2 className="mb-1 mt-7 text-lg font-extrabold">Privacy and safety</h2>
       {privacyRows.map((row) => (

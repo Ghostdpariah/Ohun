@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import {
   requestSignInLink,
   type SignupMode,
@@ -14,21 +15,30 @@ import { SIGNUP_ERRORS, isSignupErrorKey } from "@/lib/auth-messages";
 
 const INITIAL: SignupState = { status: "idle" };
 
-const MODES: { value: SignupMode; label: string }[] = [
-  { value: "join", label: "Join with a code" },
-  { value: "signin", label: "Sign in" },
-];
-
+/**
+ * /signup without a referral slug.
+ *
+ * Signing in is the whole of the primary path now. An invite code is the admin
+ * fallback — codes are not issued to members any more, and most people arriving
+ * here either have an account or need somebody's link — so the code field sits
+ * behind a disclosure rather than a tab given equal weight to signing in.
+ *
+ * The disclosure IS the mode: open means `join` and the code is required,
+ * closed means `signin` and no code is sent. One form and one action, because
+ * two of each would mean two ways for the same failure to render.
+ */
 export function SignupForm({ initialError }: { initialError?: string }) {
   const [state, formAction, pending] = useActionState(
     requestSignInLink,
     INITIAL,
   );
 
-  const [mode, setMode] = useState<SignupMode>("join");
-  // The action result belongs to the mode that produced it; switching tabs
-  // should not leave a stale "check your inbox" behind.
-  const [submittedMode, setSubmittedMode] = useState<SignupMode>("join");
+  const [showCode, setShowCode] = useState(false);
+  const mode: SignupMode = showCode ? "join" : "signin";
+
+  // The action result belongs to the mode that produced it; opening or closing
+  // the disclosure should not leave a stale "check your inbox" behind.
+  const [submittedMode, setSubmittedMode] = useState<SignupMode>("signin");
 
   const current =
     state.status !== "idle" && state.mode === mode && submittedMode === mode
@@ -50,33 +60,6 @@ export function SignupForm({ initialError }: { initialError?: string }) {
 
   return (
     <div className="mt-7">
-      <div
-        role="radiogroup"
-        aria-label="Join or sign in"
-        className="mb-5 flex gap-1 rounded-[26px] bg-surface-2 p-1"
-      >
-        {MODES.map(({ value, label }) => {
-          const selected = mode === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => setMode(value)}
-              className={cn(
-                "h-[var(--h-button)] flex-1 rounded-[22px] text-sm transition-colors",
-                selected
-                  ? "bg-accent-fill font-extrabold text-on-accent"
-                  : "bg-transparent font-bold text-text hover:bg-surface-3",
-              )}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-
       {banner ? (
         <div
           role="alert"
@@ -108,54 +91,76 @@ export function SignupForm({ initialError }: { initialError?: string }) {
       >
         <input type="hidden" name="mode" value={mode} />
 
-        {mode === "join" ? (
-          <div>
-            <Label htmlFor="code">Invite code</Label>
-            <Input
-              id="code"
-              name="code"
-              type="text"
-              placeholder="e.g. OHUN-4F7K-2M9Q-X3T7"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              inputMode="text"
-              maxLength={19}
-              aria-invalid={fieldError === "code" || undefined}
-              aria-describedby={
-                fieldError === "code" ? "code-error" : undefined
-              }
-              className="font-bold uppercase tracking-[1px]"
-              required
-            />
-            {fieldError === "code" ? (
-              <p id="code-error" className="mt-1.5 text-[13px] text-danger">
-                {current?.status === "error" ? current.message : null}
-              </p>
-            ) : null}
-          </div>
+        <Label htmlFor="email">Email</Label>
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          placeholder="you@email.com"
+          autoComplete="email"
+          inputMode="email"
+          aria-invalid={fieldError === "email" || undefined}
+          aria-describedby={fieldError === "email" ? "email-error" : undefined}
+          className="font-medium"
+          required
+        />
+        {fieldError === "email" ? (
+          <p id="email-error" className="mt-1.5 text-[13px] text-danger">
+            {current?.status === "error" ? current.message : null}
+          </p>
         ) : null}
 
-        <div className={mode === "join" ? "mt-4" : undefined}>
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            placeholder="you@email.com"
-            autoComplete="email"
-            inputMode="email"
-            aria-invalid={fieldError === "email" || undefined}
-            aria-describedby={
-              fieldError === "email" ? "email-error" : undefined
-            }
-            className="font-medium"
-            required
-          />
-          {fieldError === "email" ? (
-            <p id="email-error" className="mt-1.5 text-[13px] text-danger">
-              {current?.status === "error" ? current.message : null}
-            </p>
+        <div className="mt-4">
+          <button
+            type="button"
+            aria-expanded={showCode}
+            aria-controls="invite-code-panel"
+            onClick={() => setShowCode((open) => !open)}
+            className="flex h-11 w-full items-center gap-1.5 text-left text-sm font-bold text-accent-text"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              size={18}
+              strokeWidth={2.5}
+              className={cn(
+                "transition-transform",
+                showCode ? "rotate-0" : "-rotate-90",
+              )}
+            />
+            I have an invite code
+          </button>
+
+          {/*
+            Rendered only when open, so an empty code field cannot be submitted
+            by a browser that autofills hidden inputs — and so `required` below
+            never blocks a plain sign-in.
+          */}
+          {showCode ? (
+            <div id="invite-code-panel" className="mt-1">
+              <Label htmlFor="code">Invite code</Label>
+              <Input
+                id="code"
+                name="code"
+                type="text"
+                placeholder="e.g. OHUN-4F7K-2M9Q-X3T7"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                inputMode="text"
+                maxLength={19}
+                aria-invalid={fieldError === "code" || undefined}
+                aria-describedby={
+                  fieldError === "code" ? "code-error" : undefined
+                }
+                className="font-bold uppercase tracking-[1px]"
+                required
+              />
+              {fieldError === "code" ? (
+                <p id="code-error" className="mt-1.5 text-[13px] text-danger">
+                  {current?.status === "error" ? current.message : null}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
 

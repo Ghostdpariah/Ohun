@@ -7,6 +7,8 @@ import { FeedTrackRow } from "@/components/feed/feed-track-row";
 import { QueueSource } from "@/components/player/queue-source";
 import type { PlayerTrack } from "@/components/player/queue";
 import { getArtistPageData } from "@/lib/artists/queries";
+import { getArtistShareSlug } from "@/lib/referrals/queries";
+import { joinUrl } from "@/lib/referrals/constants";
 import { signedAvatarUrl } from "@/lib/profile/photo";
 import { coverPublicUrl } from "@/lib/tracks/storage";
 
@@ -38,6 +40,17 @@ export default async function ArtistPage({
     result.data;
 
   const photoUrl = await signedAvatarUrl(photoPath);
+
+  // artist_share_slug() returns null for a non-member, and for an artist whose
+  // link is switched off. Both are ordinary answers, so a failed call is the
+  // only thing treated as a fault — and even then the page renders without the
+  // button rather than not at all: Share is one control on a page whose job is
+  // playing music.
+  const shareResult = await getArtistShareSlug(artistId);
+  const shareUrl =
+    shareResult.status === "ok" && shareResult.data
+      ? joinUrl(shareResult.data)
+      : null;
 
   const rows = tracks.map((track) => ({
     id: track.id,
@@ -104,6 +117,7 @@ export default async function ArtistPage({
           label={artistName}
           artistId={artistId}
           isSelf={isSelf}
+          shareUrl={shareUrl}
         />
 
         <h2 className="mt-6 text-lg font-extrabold">Tracks</h2>
