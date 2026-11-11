@@ -116,6 +116,25 @@ Joining:
 5. `src/proxy.ts` sends signed-out visitors to `/signup` (preserving `?next=`)
    and anyone without a profile to `/signup?error=invite_required`.
 
+> **Invite codes bypass every cap.** `redeem_invite()` (0002) predates referral
+> links (0016) and never reads `app_settings`, so a code still works when the
+> campus has hit `max_members`, when the day has hit `max_joins_per_day`, and
+> when `signups_open` is `false`. That is deliberate — a code is how an admin
+> gets somebody in when the front door is shut — but two things follow that are
+> easy to be surprised by:
+>
+> - **Switching signups off does not stop codes.** `signups_open = false`
+>   closes `/join/[slug]` only. To close the code path you have to revoke the
+>   codes, and every existing member is holding three the app does not yet show
+>   them, so the headcount can pass `max_members` without anyone acting.
+> - **A code-joined member has no consent record.** `age_confirmed_at`,
+>   `terms_accepted_at` and `terms_version` stay null, because `redeem_invite()`
+>   was written before those columns existed. They meet the terms interstitial
+>   on first load, exactly like a member who predates 0016.
+>
+> They do still get a member referral link: the 0016 trigger fires on any
+> `profiles` INSERT and does not care how the row arrived.
+
 ### Sign-in routes
 
 | Route | Flow | Used by |

@@ -4,10 +4,12 @@
 --
 --   begin;
 --   <paste this whole file>
---   rollback;
 --
 -- Running it outside a transaction silently loses the role switch and every
--- assertion below would pass for the wrong reason.
+-- assertion below would pass for the wrong reason, so the leading `begin;` is
+-- not optional. The file now ENDS WITH ROLLBACK, so you do not type that half
+-- yourself. Tests 04-08 self-close a different way: they end by raising,
+-- which aborts the transaction.
 
 create extension if not exists pgtap with schema extensions;
 
@@ -339,7 +341,14 @@ select is(
 
 select * from finish();
 
--- Cleanup for runners that do not wrap in a transaction.
+-- Cleanup for runners that do not wrap in a transaction. Kept even though the
+-- rollback below would discard all three: if the leading `begin;` was somehow
+-- missed, these drops are the only thing standing between a probe harness and
+-- the public schema.
 drop table if exists public._role_probe;
 drop function if exists public._probe(text, text);
 drop function if exists public._probe_count(text, text);
+
+-- Discards the probe harness and every fixture. Nothing here is meant to
+-- survive, and SET LOCAL ROLE is undone with the transaction.
+rollback;

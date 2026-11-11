@@ -1,13 +1,14 @@
 -- pgTAP: redeem_invite core behaviour.
 --
--- Run in the Supabase SQL editor, wrapped so nothing commits:
+-- Run in the Supabase SQL editor:
 --
 --   begin;
 --   <paste this whole file>
---   rollback;
 --
--- The file contains no BEGIN/COMMIT of its own, so it composes with that
--- wrapper (and with `supabase test db`, which runs it as-is).
+-- The leading `begin;` is still required -- without it every statement
+-- autocommits and the fixtures survive -- but the file now ENDS WITH ROLLBACK,
+-- so you do not type that half yourself. Tests 04-08 self-close a different
+-- way: they end by raising, which aborts the transaction.
 
 create extension if not exists pgtap with schema extensions;
 
@@ -208,3 +209,7 @@ select throws_ok(
 set constraints all immediate;
 
 select * from finish();
+
+-- Discards the fixtures: the two auth.users rows, the test invite, and any
+-- profile redeem_invite() created. Nothing in this file is meant to survive.
+rollback;

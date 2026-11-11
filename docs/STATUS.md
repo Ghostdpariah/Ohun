@@ -46,7 +46,8 @@ Note that `drop function` matches on the argument list, so a draft carrying DIFF
 
 ## Tests (supabase/tests)
 01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (verified 12/12 ok), 05 saves/follows, 06 plays, 07 avatars, 08 artist_photo_path. The user did not paste every report for 05-08.
-01 and 03 DO have the P0004 harness fix: both define a helper with `when assert_failure then` alongside `when others then`, and 01 carries the comment explaining why. An earlier handoff said otherwise; that was wrong. What they still lack is a trailing `rollback;` (see docs/WORKFLOW.md).
+01 and 03 DO have the P0004 harness fix: both define a helper with `when assert_failure then` alongside `when others then`, and 01 carries the comment explaining why. An earlier handoff said otherwise; that was wrong.
+01 and 03 now END WITH `rollback;`, so you paste `begin;` and then the file, and do not type the rollback yourself. Their header comments were updated to match: both previously claimed the file contained no transaction control of its own. 04-08 are unchanged -- they self-close by raising, which aborts the transaction. Neither 01 nor 03 has been re-run since the change.
 09 and 10 (referrals) are NOT written yet.
 
 ## In progress: referral links, step 1 of 2
@@ -58,7 +59,7 @@ Revisions from the first review. 1-4 are now in the SQL; 5 and 6 are app and doc
 3. DONE in SQL. accept_terms(version, age_confirmed) for existing members, whose consent columns are null. The one-time interstitial is app work.
 4. DONE. random_slug, slugify and the three new slug helpers are revoked from public, anon and authenticated.
 5. TODO (app). Cache referral_link_status 30 s per slug; rate-limit repeated misses per IP.
-6. TODO (doc). README: invite codes bypass the member and daily caps.
+6. DONE. README "How sign-up works" now carries the caveat: redeem_invite never reads app_settings, so a code ignores max_members, max_joins_per_day and signups_open, and a code-joined member has no consent record and meets the terms interstitial.
 
 Accepted in the 2026-11-11 pass, all now in the SQL:
 A. get_limits(), manager-readable. app_settings had no grants and no getter, so /admin/links could not show the limits and the new-link form could not prefill the campaign default.
