@@ -112,6 +112,15 @@ export const REFERRAL_ERRORS = {
     body: "Something is wrong with our configuration, not with your account. Please try again shortly.",
   },
 
+  // ---- Not a database refusal at all -------------------------------------
+  // The per-IP ceiling on status misses, applied by /join/[slug] itself. The
+  // copy says nothing about what was being looked for, so a throttled walk
+  // through slugs cannot tell a real one from a wrong one.
+  rate_limited: {
+    title: "Too many attempts",
+    body: "Wait a few minutes, then open your invite link again. If you typed it by hand, check it against the message you were sent.",
+  },
+
   // ---- Not a named exception ---------------------------------------------
   // create_campaign_link() lets a duplicate slug surface as the constraint
   // rather than inventing a code, so the app matches on the SQLSTATE here.

@@ -2,8 +2,19 @@ import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { selectList } from "@/lib/schema-contract";
 
-/** Routes that must stay reachable without a session. */
-const PUBLIC_PREFIXES = ["/signup", "/auth"];
+/**
+ * Routes that must stay reachable without a session.
+ *
+ * /join is here because an invite link is opened by someone who is not a
+ * member yet — that is the entire point of it. The page decides what to show
+ * from referral_link_status(), which anon may call; it does not rely on being
+ * guarded.
+ *
+ * /terms and /privacy are public because the join page and the consent
+ * interstitial both link to them, and a person has to be able to read what
+ * they are agreeing to before they have an account.
+ */
+const PUBLIC_PREFIXES = ["/signup", "/auth", "/join", "/terms", "/privacy"];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(

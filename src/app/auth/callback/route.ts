@@ -44,7 +44,13 @@ export async function GET(request: Request) {
   const result = await finishSignIn(supabase, user, next);
 
   if (!result.ok) {
-    return NextResponse.redirect(`${origin}/signup?error=${result.errorKey}`);
+    // A referral failure carries its own destination — the join page the
+    // person came from, so the consent boxes can re-render. Everything else
+    // lands on /signup. The path is built by finish-sign-in from a slug it
+    // validated against the column's shape; nothing from the URL reaches here.
+    return NextResponse.redirect(
+      `${origin}${result.path ?? "/signup"}?error=${result.errorKey}`,
+    );
   }
 
   return NextResponse.redirect(`${origin}${result.path}`);
