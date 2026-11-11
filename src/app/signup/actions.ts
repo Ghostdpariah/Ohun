@@ -8,7 +8,7 @@ import {
   isSupabaseConfigured,
   siteUrl,
 } from "@/lib/env";
-import { pseudonymise } from "@/lib/rate-limit";
+import { clientIp, pseudonymise } from "@/lib/rate-limit";
 import { logDevError } from "@/lib/log";
 import { SIGNUP_ERRORS } from "@/lib/auth-messages";
 
@@ -197,20 +197,4 @@ export async function requestSignInLink(
   }
 
   return { status: "sent", email, mode };
-}
-
-function clientIp(requestHeaders: Headers): string {
-  // Vercel sets x-vercel-forwarded-for at the edge; it cannot be spoofed by the
-  // client, unlike x-forwarded-for, so that is deliberately not consulted.
-  const vercel = requestHeaders.get("x-vercel-forwarded-for");
-  if (vercel) {
-    const first = vercel.split(",")[0]?.trim();
-    if (first) return first;
-  }
-
-  const real = requestHeaders.get("x-real-ip");
-  if (real) return real.trim();
-
-  // Local dev or an unrecognised proxy: one shared bucket rather than no limit.
-  return "unknown";
 }

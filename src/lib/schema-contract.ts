@@ -36,7 +36,23 @@ export const SCHEMA_CONTRACT = {
       "intents",
       "photo_visibility",
       "created_at",
+      // 0016. The two consent columns the terms gate in src/proxy.ts reads:
+      // it holds a member on /accept-terms while terms_accepted_at is null OR
+      // terms_version differs from current_terms_version() (0019).
+      //
+      // The other three columns 0016 adds are deliberately NOT here.
+      // age_confirmed_at and referred_by_link are written by redeem_referral()
+      // and read by nothing — counts come from my_member_link() and
+      // list_links(), never from a select. is_manager is read through the
+      // is_manager() function instead, for two reasons: docs/SECURITY.md lists
+      // the column as one that is never granted, and the function also returns
+      // true for an admin, whose is_manager column is false. A page reading the
+      // column would lock the admin out of their own screen.
+      "terms_accepted_at",
+      "terms_version",
     ],
+    // Unchanged. Every column 0016 added is written by a SECURITY DEFINER
+    // function; none is client-writable, and is_manager must never become so.
     write: ["display_name", "genres", "intents", "photo_visibility"],
   },
   pinned_songs: {
