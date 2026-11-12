@@ -15,7 +15,7 @@ import {
  * writer.
  *
  * This is the EDITOR, shown once somebody already has intents. The first
- * choice is made in IntentStep, which holds a selection locally and writes
+ * choice is made in TasteStep, which holds a selection locally and writes
  * once — per-tap writes there would fill the column on the first tap and the
  * step would vanish mid-choice.
  */

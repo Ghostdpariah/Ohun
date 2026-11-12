@@ -52,6 +52,16 @@ export const MUTUAL_ONLY_INTENT: Intent = "meet_someone";
  */
 export const MAX_INTENTS = 4;
 
+/**
+ * Mirrors profiles_genres_max in 0006.
+ *
+ * GENRES has exactly 7 entries, so this ceiling cannot be reached by tapping
+ * and no screen shows a count against it. It exists so a server action has a
+ * number to check rather than waiting for 23514, which is the same reason
+ * MAX_INTENTS does — that one bites, this one is a backstop.
+ */
+export const MAX_GENRES = 7;
+
 export const PHOTO_VISIBILITY_OPTIONS = [
   { value: "matches", label: "Matches only" },
   { value: "everyone", label: "Everyone on campus" },

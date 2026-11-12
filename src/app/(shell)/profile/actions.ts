@@ -6,8 +6,10 @@ import { createClient } from "@/lib/supabase/server";
 import { logDevError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
 import {
+  MAX_GENRES,
   MAX_INTENTS,
   MAX_PINNED_SONGS,
+  type Genre,
   type Intent,
 } from "@/lib/profile/constants";
 import {
@@ -365,43 +367,66 @@ export async function toggleIntent(formData: FormData): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// The intent step
+// The taste step
 //
-// One write for the whole array, unlike toggleIntent above. IntentStep holds
-// the selection in component state and submits once, because writing per tap
-// would make intents non-empty on the first tap and the step would vanish
-// mid-choice.
+// One UPDATE for both profile columns, unlike the toggles above. TasteStep
+// holds its selection in component state and submits once, because intents are
+// what the gate reads: a per-tap write would make the array non-empty on the
+// first tap and the step would vanish mid-choice. Genres ride along because
+// they sit on the same row.
 //
-// Everything is validated again here. The client disables chips at the limit
-// and the Continue button below one pick, and neither of those is a
-// constraint — a Server Action is as reachable as any other endpoint.
+// Pinned songs are NOT written here. They are rows in another table with their
+// own actions, and nothing about them touches the gate.
+//
+// Everything is validated again. The client disables chips at each limit and
+// the Continue button below one intent, and none of that is a constraint — a
+// Server Action is as reachable as any other endpoint.
 // ---------------------------------------------------------------------------
-export async function saveIntents(
+export async function saveTaste(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const raw = formData.getAll("intent");
+  /*
+    Parsed and deduped BEFORE the counts are checked. Both columns store a
+    set, so the set is what the limits are about: a payload repeating one
+    value would otherwise fail a length test it does not actually breach.
+  */
+  const intents: Intent[] = [];
 
-  if (raw.length === 0) {
+  for (const entry of formData.getAll("intent")) {
+    const parsed = parseIntent(entry);
+    if (!parsed.ok) return { status: "error", message: parsed.error };
+    if (!intents.includes(parsed.value)) intents.push(parsed.value);
+  }
+
+  if (intents.length === 0) {
     return { status: "error", message: PROFILE_ERROR_MESSAGES.need_one_intent };
   }
 
-  if (raw.length > MAX_INTENTS) {
+  if (intents.length > MAX_INTENTS) {
     return {
       status: "error",
       message: PROFILE_ERROR_MESSAGES.too_many_intents,
     };
   }
 
-  const picked: Intent[] = [];
+  const genres: Genre[] = [];
 
-  for (const entry of raw) {
-    const parsed = parseIntent(entry);
+  for (const entry of formData.getAll("genre")) {
+    const parsed = parseGenre(entry);
     if (!parsed.ok) return { status: "error", message: parsed.error };
+    if (!genres.includes(parsed.value)) genres.push(parsed.value);
+  }
 
-    // A repeated value would pass the count check and then land in the column
-    // twice. Deduped before the write, same as the toggles above.
-    if (!picked.includes(parsed.value)) picked.push(parsed.value);
+  /*
+    Genres are optional: an empty list is a valid answer and writes an empty
+    array. MAX_GENRES mirrors profiles_genres_max, and GENRES has exactly 7
+    entries, so no tap can reach it — this is a backstop against a payload
+    that did not come from the screen, not a rule anybody meets. The step
+    shows no count for the same reason.
+  */
+  if (genres.length > MAX_GENRES) {
+    return { status: "error", message: PROFILE_ERROR_MESSAGES.too_many_genres };
   }
 
   const userId = await currentUserId();
@@ -412,22 +437,22 @@ export async function saveIntents(
   const supabase = await createClient();
   const { error } = await supabase
     .from("profiles")
-    .update({ intents: picked })
+    .update({ intents, genres })
     .eq("id", userId);
 
   if (error) {
-    logDevError("saveIntents", error);
+    logDevError("saveTaste", error);
     return { status: "error", message: messageForDbError(error, "save_failed") };
   }
 
   revalidatePath("/profile");
 
-  // Straight to the feed rather than back to the profile they have never
-  // seen. The gate stops firing the moment the write commits, so this is the
-  // first page they can actually reach.
+  // On to the photo step rather than the feed. The gate stops firing the
+  // moment this commits, so /profile is reachable again and the parameter is
+  // what selects the last screen.
   //
   // Last statement, in no try block: redirect() works by throwing.
-  redirect("/feed");
+  redirect("/profile?step=photo");
 }
 
 // ---------------------------------------------------------------------------

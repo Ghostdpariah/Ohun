@@ -3,12 +3,13 @@ import { redirect } from "next/navigation";
 import { ChevronRight, SlidersHorizontal, UserPlus } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { IdentityCard } from "@/components/profile/identity-card";
-import { IntentStep } from "@/components/profile/intent-step";
 import { NameStep } from "@/components/profile/name-step";
+import { PhotoStep } from "@/components/profile/photo-step";
 import { PhotoVisibilitySelector } from "@/components/profile/photo-visibility";
 import { PinnedSongs } from "@/components/profile/pinned-songs";
 import { PrivacyNote } from "@/components/profile/privacy-note";
 import { TasteChips } from "@/components/profile/taste-chips";
+import { TasteStep } from "@/components/profile/taste-step";
 import { MAX_PINNED_SONGS } from "@/lib/profile/constants";
 import {
   PROFILE_ERROR_MESSAGES,
@@ -20,9 +21,9 @@ import { signedAvatarUrl } from "@/lib/profile/photo";
 export default async function ProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; step?: string }>;
 }) {
-  const [{ error }, result] = await Promise.all([
+  const [{ error, step }, result] = await Promise.all([
     searchParams,
     getProfilePageData(),
   ]);
@@ -44,23 +45,33 @@ export default async function ProfilePage({
     : null;
 
   /*
-    Three states, in order, and only one renders.
+    Four states, in order, and only one renders.
 
-      1. no name     -> NameStep
-      2. no intents  -> IntentStep
-      3. both set    -> the profile
+      1. no name                      -> NameStep
+      2. name, no intents             -> TasteStep
+      3. ?step=photo, 1 and 2 done    -> PhotoStep
+      4. everything else              -> the profile
 
-    The first two replace the page rather than sitting on it. Each is one
+    The first three replace the page rather than sitting on it. Each is one
     decision with one control, which is the whole reason the gates in
     src/proxy.ts send people here: a gate that drops somebody on a full
     profile screen has told them to do something without saying what.
 
-    The order matches the gates, and it has to: the taste chips cannot render
-    before a name exists, because state 1 is showing instead.
+    The order matches the gates and has to. State 2 cannot render before a
+    name exists, because state 1 is showing instead.
+
+    State 3 is the odd one: it is selected by a URL parameter rather than by
+    anything stored, because skipping a photo is a legitimate end state and
+    there is no column that distinguishes "skipped" from "not asked yet".
+    Nothing links to ?step=photo except the redirect at the end of TasteStep,
+    so once somebody reaches /feed the parameter is gone and nothing puts it
+    back. Typing it by hand reopens the screen; it is an uploader with a Skip
+    button, so that costs nothing.
   */
   const named = profile.display_name_set;
-  const needsIntents = named && profile.intents.length === 0;
-  const onboarding = !named || needsIntents;
+  const needsTaste = named && profile.intents.length === 0;
+  const photoStep = named && !needsTaste && step === "photo";
+  const onboarding = !named || needsTaste || photoStep;
 
   // Minted here, on the server, with this member's own session. The path itself
   // never reaches the client — only this expiring URL does.
@@ -72,8 +83,8 @@ export default async function ProfilePage({
         <h1 className="text-[26px] font-extrabold tracking-[-0.5px]">
           Your taste
         </h1>
-        {/* Hidden during onboarding: both steps are one decision, and
-            Settings is a door out of it. */}
+        {/* Hidden during onboarding: each of the three steps is one
+            decision, and Settings is a door out of it. */}
         {onboarding ? null : (
           <Link
             href="/settings"
@@ -96,8 +107,15 @@ export default async function ProfilePage({
 
       {!named ? (
         <NameStep />
-      ) : needsIntents ? (
-        <IntentStep />
+      ) : needsTaste ? (
+        <TasteStep initialGenres={profile.genres} songs={songs} />
+      ) : photoStep ? (
+        <PhotoStep
+          displayName={profile.display_name}
+          photoUrl={photoUrl}
+          hasPhoto={profile.photo_path !== null}
+          userId={userId}
+        />
       ) : (
         <>
           <IdentityCard

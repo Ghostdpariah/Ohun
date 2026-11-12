@@ -19,6 +19,9 @@ export const PROFILE_ERROR_MESSAGES = {
   // with an empty array on the taste step, so letting the last one be removed
   // would drop somebody straight back into onboarding from their own profile.
   need_one_intent: "Pick at least one. Swap this for another instead.",
+  // Unreachable by tapping: profiles_genres_max allows 7 and there are exactly
+  // 7 genres. A backstop for a payload that did not come from the screen.
+  too_many_genres: "That is more genres than the list has.",
   permission: "You do not have permission to change that.",
 } as const;
 

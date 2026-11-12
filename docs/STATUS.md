@@ -7,6 +7,7 @@
 - M3b player (provider in shell, mini-player, Now Playing, seek, queue, saves, follows, play counts, genre filter, Media Session).
 - M3c profile photos (private avatars bucket), public artist page, public follower count, artist_photo_path.
 - Referral links, step 1 complete: /join/[slug] end to end (user-tested, consent recorded, signed-in redirect works), /invite, share controls, the studio card, /signup without a slug, /admin/links, /terms and /privacy, and the terms interstitial. The gate was verified by the user in both directions: a member with no consent record, and a version bump through /admin/links.
+- Intents vocabulary and onboarding (0021): five intents, at most 4; the intents gate in src/proxy.ts; and /profile's four states, NameStep / TasteStep / PhotoStep / the profile. The chips, counter, padlock and gate are user-verified; TasteStep and PhotoStep are not yet seen in a browser.
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
@@ -72,6 +73,20 @@ SQL (0016-0020) and tests 09/10 are applied. The app landed in six parts, all co
 6. 4b339fa terms gate in proxy.ts, /accept-terms, /unavailable
 
 Next is step 2 in docs/ROADMAP.md: artist applications.
+
+## Onboarding: the four /profile states
+/profile renders exactly one of four things, decided in its own page component. The first three replace the page rather than sitting on it, because the gates in src/proxy.ts send people here to do one thing and a full profile screen does not say what that thing is.
+
+1. NameStep — display_name_set is false. The only thing reachable: the name generated at sign-up is derived from the email address and must never be shown.
+2. TasteStep — a name, but intents is empty. Three sections, one required: intents (1 to 4, what the gate reads), genres (optional, no cap beyond the schema's 7) and the three pinned songs (optional). Replaced IntentStep, which only asked for intents.
+3. PhotoStep — ?step=photo is on the URL and the first two are done. One optional photo, Continue (needs a photo) and Skip (does not), both landing on /feed.
+4. The profile itself.
+
+What TasteStep holds locally and what writes as you go is not uniform, and the reason is specific. Intents HAVE to be local: they are what the gate reads, so a per-tap write would make the array non-empty on the first tap, the page would re-render into state 4, and the screen would vanish mid-choice. Genres ride along because they sit on the same row, so one UPDATE covers both. Pinned songs do NOT — they are rows in another table with their own tested path, and nothing about them touches the gate, so PinnedSongs is reused as-is and writes per song.
+
+State 3 is selected by a URL parameter rather than by anything stored, because skipping a photo is a legitimate end state and no column distinguishes "skipped" from "not asked yet". Nothing links to ?step=photo except the redirect at the end of TasteStep, so once somebody reaches /feed the parameter is gone and nothing puts it back; typing it by hand reopens an uploader that has a Skip button.
+
+NOT yet seen in a browser: TasteStep and PhotoStep both need a session. The first thing to check is whether the chip selections survive adding a song, since addPinnedSong revalidates /profile while TasteStep is holding intents and genres in component state.
 
 All six review revisions are now in. Revision 5 (cache referral_link_status 30 s per slug, rate-limit repeated misses per IP) landed in d163c49 and 81f11d8; the miss bucket needed 0020 before it worked at all.
 
