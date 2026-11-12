@@ -19,6 +19,21 @@ export type ProfileRow = {
   intents: string[];
   photo_visibility: PhotoVisibility;
   created_at: string;
+  /**
+   * The two consent columns (0016), nullable because there was no honest value
+   * to backfill them with — nobody asked those members anything.
+   *
+   * They were added to SCHEMA_CONTRACT.profiles.read in landing 1 and so have
+   * been in every select since, but this type was not extended to match: the
+   * data arrived and nothing could name it. The terms gate in src/proxy.ts and
+   * /accept-terms both read them.
+   *
+   * null terms_accepted_at means never asked. A terms_version that differs
+   * from current_terms_version() means asked, but about text that is no longer
+   * the text in force.
+   */
+  terms_accepted_at: string | null;
+  terms_version: string | null;
 };
 
 export type PinnedSong = {

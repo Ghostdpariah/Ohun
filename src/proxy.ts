@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { selectList } from "@/lib/schema-contract";
+import { getTermsVersion } from "@/lib/referrals/terms-cache";
 
 /**
  * Routes that must stay reachable without a session.
@@ -13,8 +14,22 @@ import { selectList } from "@/lib/schema-contract";
  * /terms and /privacy are public because the join page and the consent
  * interstitial both link to them, and a person has to be able to read what
  * they are agreeing to before they have an account.
+ *
+ * /unavailable is public because it is what this file rewrites to when the
+ * database cannot answer. A failure page that needs a working database to
+ * render is not a failure page.
  */
-const PUBLIC_PREFIXES = ["/signup", "/auth", "/join", "/terms", "/privacy"];
+const PUBLIC_PREFIXES = [
+  "/signup",
+  "/auth",
+  "/join",
+  "/terms",
+  "/privacy",
+  "/unavailable",
+];
+
+/** The consent interstitial. Reachable while the terms gate is firing. */
+const ACCEPT_TERMS = "/accept-terms";
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(
@@ -64,14 +79,94 @@ export async function proxy(request: NextRequest) {
     return redirectTo(request, response, "/signup", pathname, "invite_required");
   }
 
+  // ---------------------------------------------------------------------
+  // Consent gate.
+  //
+  // Fires on BOTH conditions: nobody has ever asked this member (an
+  // invite-code member has no consent record at all — redeem_invite never
+  // writes one), or they agreed to text that is no longer the text in force
+  // because an admin called set_terms_version().
+  //
+  // Read through the 60-second cache rather than per request. The only way
+  // the version changes is set_terms_version(), so a stale read means a
+  // member who should be re-prompted is not, for under a minute, and then is.
+  // ---------------------------------------------------------------------
+  const version = await getTermsVersion(supabase!);
+
+  if (version.status === "error") {
+    /*
+      THIS FAILS CLOSED, and the fail-open two blocks above is not a
+      precedent for it. They are different failures with different costs.
+
+      A failed profiles lookup is ordinary: the row exists, something went
+      wrong reading it, and letting the request through costs nothing because
+      every page re-reads and every policy still applies in Postgres.
+
+      current_terms_version() raising is not ordinary. 0016 inserts the
+      app_settings singleton in the same migration that creates the table and
+      the primary key makes a second row impossible, so P0034 means the
+      database is not what this code thinks it is. Letting the request through
+      would serve the app to somebody whose consent we cannot verify, which is
+      the one thing this gate exists to prevent. A broken database is not a
+      reason to bypass consent.
+
+      A rewrite rather than a redirect, so the URL is unchanged and a refresh
+      retries the real page once the database is healthy again.
+    */
+    console.error("[proxy:terms]", version.error);
+    return rewriteTo(request, response, "/unavailable");
+  }
+
+  const needsTerms =
+    profile.terms_accepted_at === null ||
+    profile.terms_version !== version.version;
+
+  if (needsTerms) {
+    if (pathname !== ACCEPT_TERMS) {
+      return redirectTo(request, response, ACCEPT_TERMS, pathname);
+    }
+
+    // On the interstitial already. Nothing below may run: the name gate would
+    // bounce a member who has not chosen a name back to /profile, and /profile
+    // would bounce them here again, forever.
+    return response;
+  }
+
   // Onboarding gate: until the person has chosen a name, the profile screen is
   // the only thing they can reach. The name generated at sign-up is derived
   // from their email and must never be shown, so nothing else may render it.
+  //
+  // Deliberately AFTER consent. Picking a display name is using the service,
+  // and nobody should be asked to do that before they have agreed to the terms
+  // of using it.
   if (!profile.display_name_set && pathname !== "/profile") {
     return redirectTo(request, response, "/profile", pathname, undefined, false);
   }
 
   return response;
+}
+
+/**
+ * Serve another route's response at this URL.
+ *
+ * Middleware cannot render React, so the only way to show a real error page
+ * from here is to hand the request to one. Keeps the refreshed auth cookies,
+ * exactly as redirectTo does.
+ */
+function rewriteTo(
+  request: NextRequest,
+  response: NextResponse,
+  pathname: string,
+) {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = "";
+
+  const rewrite = NextResponse.rewrite(url);
+
+  response.cookies.getAll().forEach((cookie) => rewrite.cookies.set(cookie));
+
+  return rewrite;
 }
 
 function redirectTo(
