@@ -6,7 +6,7 @@
 - M3a artists, direct-from-browser uploads (audio and covers), publish_track, feed from real data, signed-URL playback.
 - M3b player (provider in shell, mini-player, Now Playing, seek, queue, saves, follows, play counts, genre filter, Media Session).
 - M3c profile photos (private avatars bucket), public artist page, public follower count, artist_photo_path.
-- Referral links, app landings 1-5: /join/[slug] end to end (user-tested, consent recorded, signed-in redirect works), /invite, share controls, the studio card, /signup without a slug, /admin/links, /terms and /privacy. The terms interstitial is the only piece left.
+- Referral links, step 1 complete: /join/[slug] end to end (user-tested, consent recorded, signed-in redirect works), /invite, share controls, the studio card, /signup without a slug, /admin/links, /terms and /privacy, and the terms interstitial. The gate was verified by the user in both directions: a member with no consent record, and a version bump through /admin/links.
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
@@ -59,15 +59,17 @@ Note that `drop function` matches on the argument list, so a draft carrying DIFF
 
 09 and 10 read app_settings and referral_links through a `public._fixture` table populated as the OWNER, because a probe running as a client role cannot read either table. The first run of 09 failed 22 of 44 assertions with 42501 for exactly that reason; the schema was correct and the test was not. See SECURITY.md lesson 3.
 
-## In progress: referral links, step 1 of 2
-The SQL is done. The app is in six landings, five of them committed:
+## Referral links: step 1 of 2 is DONE
+SQL (0016-0020) and tests 09/10 are applied. The app landed in six parts, all committed:
 
-1. DONE d163c49 schema contract, shared constants, server queries
-2. DONE 81f11d8 /join/[slug] and the referral sign-in branch
-3. DONE 0e32550 invite screen, share controls, studio card, signup
-4. DONE 3bc6398 /admin/links, manager and admin surfaces
-5. DONE 50b1bf7 content pages, markdown renderer, MemberBadge
-6. TODO the terms gate in proxy.ts, /accept-terms, /unavailable
+1. d163c49 schema contract, shared constants, server queries
+2. 81f11d8 /join/[slug] and the referral sign-in branch
+3. 0e32550 invite screen, share controls, studio card, signup
+4. 3bc6398 /admin/links, manager and admin surfaces
+5. 7fe7c2f content pages, markdown renderer, MemberBadge
+6. 4b339fa terms gate in proxy.ts, /accept-terms, /unavailable
+
+Next is step 2 in docs/ROADMAP.md: artist applications.
 
 All six review revisions are now in. Revision 5 (cache referral_link_status 30 s per slug, rate-limit repeated misses per IP) landed in d163c49 and 81f11d8; the miss bucket needed 0020 before it worked at all.
 
@@ -88,3 +90,4 @@ Error codes added by this work: P0030 terms_version_mismatch, P0031 not_a_member
 - content/terms.md and content/privacy.md are PLACEHOLDERS under a Draft banner. The final text comes from the user after a Nigerian lawyer reads it.
 - MemberBadge has not been seen in a browser: /profile needs a session. The copy is confirmed present in both the SSR and client bundles, and "OAU verified" survives only inside an explanatory comment in a source map.
 - Each existing member still has three old invite codes the app does not show. /invite shows the referral link instead, which is the path that replaced them.
+- OPEN DECISION, raised 2026-11-11 and not ruled on: the terms gate covers /api/play/[id] like every other non-public route, so bumping the terms version stops playback mid-track until the listener consents. Arguably correct — consent lapsed means stop serving — but it is a visible consequence rather than an oversight, and exempting the route is a one-line change if it is not wanted.
