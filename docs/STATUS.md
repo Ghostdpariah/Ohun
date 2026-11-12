@@ -6,14 +6,18 @@
 - M3a artists, direct-from-browser uploads (audio and covers), publish_track, feed from real data, signed-URL playback.
 - M3b player (provider in shell, mini-player, Now Playing, seek, queue, saves, follows, play counts, genre filter, Media Session).
 - M3c profile photos (private avatars bucket), public artist page, public follower count, artist_photo_path.
+- Referral links, app landings 1-5: /join/[slug] end to end (user-tested, consent recorded, signed-in redirect works), /invite, share controls, the studio card, /signup without a slug, /admin/links, /terms and /privacy. The terms interstitial is the only piece left.
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
-0001-0015 are APPLIED to the user's development Supabase project. 0016-0018 (referral links) are WRITTEN, REVISED, REVIEWED, and READY TO APPLY. Not yet applied.
-0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version.
-The directory holds exactly 0001-0018; the stray temporary copy of 0016 that an earlier handoff mentioned no longer exists.
+0001-0020 are ALL APPLIED to the user's development Supabase project.
+0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version; 0019 current_terms_version; 0020 widen check_rate_limit's bucket guard AND the signup_attempts CHECK to allow join_ip, join_email, join_miss.
 
-### Applying 0017 or 0018 twice: the 42P13 risk
+The directory holds exactly 0001-0020.
+
+### Applying 0017 or 0018 to a database that already has a draft: the 42P13 risk
+Settled for development — both are applied. This section stays because it applies again, in full, the first time these files are run against the production project, and because it is the reason the production run must not be done casually.
+
 0001-0016 are safely re-runnable (create table / index / trigger if not exists, and create or replace on functions whose signature has never moved). 0017 and 0018 are NOT, because `create or replace function` cannot change a function's RETURN type: it raises 42P13 "cannot change return type of existing function". Adding a column to a `returns table (...)` list counts as changing it.
 
 Six functions have had more than one return type across drafts. Against the current files:
@@ -44,39 +48,43 @@ Run this before applying 0017 or 0018 to any database you are not certain about.
 
 Note that `drop function` matches on the argument list, so a draft carrying DIFFERENT arguments survives the drop and `create or replace` then adds an OVERLOAD instead of replacing. If the `args` column above does not match the signature in the file, drop that row's exact signature by hand first.
 
+0019 and 0020 carry no 42P13 risk: 0019 creates a new function, and 0020 replaces check_rate_limit with the same signature and the same return type.
+
 ## Tests (supabase/tests)
-01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (verified 12/12 ok), 05 saves/follows, 06 plays, 07 avatars, 08 artist_photo_path. The user did not paste every report for 05-08.
-01 and 03 DO have the P0004 harness fix: both define a helper with `when assert_failure then` alongside `when others then`, and 01 carries the comment explaining why. An earlier handoff said otherwise; that was wrong.
-01 and 03 now END WITH `rollback;`, so you paste `begin;` and then the file, and do not type the rollback yourself. Their header comments were updated to match: both previously claimed the file contained no transaction control of its own. 04-08 are unchanged -- they self-close by raising, which aborts the transaction. Neither 01 nor 03 has been re-run since the change.
-09 and 10 (referrals) are NOT written yet.
+01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (verified 12/12 ok), 05 saves/follows, 06 plays, 07 avatars, 08 artist_photo_path, 09 referral join and caps (44 assertions), 10 referral admin and roles (50 assertions). 09 and 10 are recorded as passing in 72e4afb. The user did not paste every report for 05-08.
+
+01 and 03 DO have the P0004 harness fix: both define a helper with `when assert_failure then` alongside `when others then`, and 01 carries the comment explaining why.
+
+01 and 03 END WITH `rollback;`, so you paste `begin;` and then the file, and do not type the rollback yourself. Their header comments match. 04-10 are unchanged -- they self-close by raising, which aborts the transaction. Neither 01 nor 03 has been re-run since that change.
+
+09 and 10 read app_settings and referral_links through a `public._fixture` table populated as the OWNER, because a probe running as a client role cannot read either table. The first run of 09 failed 22 of 44 assertions with 42501 for exactly that reason; the schema was correct and the test was not. See SECURITY.md lesson 3.
 
 ## In progress: referral links, step 1 of 2
-Migrations 0016-0018 are WRITTEN, revised, reviewed, and ready to apply. Not applied.
+The SQL is done. The app is in six landings, five of them committed:
 
-Revisions from the first review. 1-4 are now in the SQL; 5 and 6 are app and doc work still to do:
-1. DONE. update_limits() propagates a changed member or artist default to the links of that kind whose max_joins still equals the old default; manager-only set_link_cap(link, n) added.
-2. DONE. Reserved slugs (campus, oau, ohun, admin, official, team, support, help, join, terms, privacy, invite, api, app, www, plus artist): an artist link built from one always gets a random suffix, and create_campaign_link() refuses one outright.
-3. DONE in SQL. accept_terms(version, age_confirmed) for existing members, whose consent columns are null. The one-time interstitial is app work.
-4. DONE. random_slug, slugify and the three new slug helpers are revoked from public, anon and authenticated.
-5. TODO (app). Cache referral_link_status 30 s per slug; rate-limit repeated misses per IP.
-6. DONE. README "How sign-up works" now carries the caveat: redeem_invite never reads app_settings, so a code ignores max_members, max_joins_per_day and signups_open, and a code-joined member has no consent record and meets the terms interstitial.
+1. DONE d163c49 schema contract, shared constants, server queries
+2. DONE 81f11d8 /join/[slug] and the referral sign-in branch
+3. DONE 0e32550 invite screen, share controls, studio card, signup
+4. DONE 3bc6398 /admin/links, manager and admin surfaces
+5. DONE 50b1bf7 content pages, markdown renderer, MemberBadge
+6. TODO the terms gate in proxy.ts, /accept-terms, /unavailable
 
-Accepted in the 2026-11-11 pass, all now in the SQL:
-A. get_limits(), manager-readable. app_settings had no grants and no getter, so /admin/links could not show the limits and the new-link form could not prefill the campaign default.
-B. create_campaign_link() takes p_max_joins optionally and falls back to campaign_default_max_joins. That default was stored and unreachable.
-C. The daily cap counts a half-open range on created_at via lagos_day_start(), not a cast to ::date, so profiles_created_at_idx is actually usable.
-D. redeem_referral() and accept_terms() REJECT a terms version that is not app_settings.terms_version (P0030) instead of storing whatever arrives. The slug and consent flags travel through auth user_metadata, which anyone with the public anon key can write.
-E. referral_links.updated_by and .updated_at, written by set_link_active, set_link_cap and create_campaign_link. Managers keep broad powers over any link; this is the accountability record instead of a scope rule. set_link_active, set_link_cap and create_campaign_link now return a narrowed seven-column row (no owner_id, no updated_by); list_links returns updated_at and never updated_by.
+All six review revisions are now in. Revision 5 (cache referral_link_status 30 s per slug, rate-limit repeated misses per IP) landed in d163c49 and 81f11d8; the miss bucket needed 0020 before it worked at all.
 
-Other decisions made while revising, open to the reviewer's objection: accept_terms lives in 0017 with the other consent code; get_limits is manager-readable rather than admin-only; propagation touches member and artist links only, never campaign links or hand-set caps; set_terms_version(version) is admin-only and deliberately separate from update_limits, since bumping it re-prompts every member.
+Accepted in the 2026-11-11 pass, all in the SQL: A get_limits() manager-readable; B create_campaign_link() falls back to campaign_default_max_joins; C the daily cap counts a half-open range via lagos_day_start() so profiles_created_at_idx stays usable; D redeem_referral() and accept_terms() REJECT a terms version that is not app_settings.terms_version (P0030), because the slug and consent flags travel through auth user_metadata that anyone with the public anon key can write; E referral_links.updated_by and .updated_at as the accountability record, with the three write functions returning a narrowed seven-column row and list_links returning updated_at but never updated_by.
 
-New error codes: P0030 terms_version_mismatch, P0031 not_a_member, P0032 invalid_terms_version, P0033 slug_reserved.
+Error codes added by this work: P0030 terms_version_mismatch, P0031 not_a_member, P0032 invalid_terms_version, P0033 slug_reserved, P0034 settings_missing.
 
-Then: tests 09 (join/caps) and 10 (admin/roles), then the app code (see docs/ROADMAP.md, steps 1 and 2).
+## Build and deploy notes
+- `npm run build` passes (2026-11-11, Next 16.4.3 with Turbopack). It had never been run before that day.
+- /terms and /privacy prerender as STATIC, so content/terms.md and content/privacy.md are read once at build and the parsed text is baked into the HTML. Changing the legal text needs a rebuild, which is correct for text that consent is recorded against. The catch in src/lib/content/pages.ts means a missing file does NOT fail the build: it bakes the "not available" state into the static page, and the logServerError line in the build output is the only signal.
+- `outputFileTracingIncludes` in next.config.ts is kept deliberately as insurance, not because it is load-bearing today. Static pages never need the markdown at runtime; the entry matters the moment either page stops being static, which is one `cookies()` call away, and that failure would appear in production only.
+- `.claude/launch.json` is committed deliberately. It serves the production build on port 3100 (`next start -p 3100`) so a browser check can be run without touching the dev server on 3000. It needs a prior `npm run build`.
 
 ## Known issues and gaps
-- `npm run build` has never been run on the user's machine.
 - redeem_invite still raises already_member with SQLSTATE P0004; any test must catch assert_failure explicitly.
-- Terms and Privacy: a draft exists (the user will supply final text for content/terms.md and content/privacy.md after a lawyer reviews it). The consent boxes link to those pages.
-- Profile badge copy still says "OAU verified": one occurrence, src/components/profile/identity-card.tsx:180, rendered next to <VerifiedBadge /> from src/components/profile/verified-badge.tsx (whose doc comment also uses the phrase). Change to "Invited member". There is no "Verified OAU student" string anywhere in src/, despite what an earlier handoff said.
-- No "Invite friends" screen yet; each existing member has three old invite codes the app does not show.
+- No test covers check_rate_limit's bucket guard. Nothing proves an INVALID bucket is still rejected after 0020, which is the property that stops a careless caller fragmenting counts and quietly defeating a limit. One probe closes it: `select public.check_rate_limit('made_up', repeat('a', 64), 5, 3600);` should raise 22023. Fold it into test 11 when there is one.
+- The top panel of design/screens/invite-links-*.html is NOT built and cannot be. It shows "Joins today 42 of 150" and "Members 318 of 600" as progress bars; get_limits() returns the ceilings only, profiles is own-row-only under profiles_select_own, and redeem_referral() counts both numbers inline and keeps them. Drawing those bars needs a new manager-readable SECURITY DEFINER function (campus_counts, two integers). /admin/links shows the ceilings as figures instead.
+- content/terms.md and content/privacy.md are PLACEHOLDERS under a Draft banner. The final text comes from the user after a Nigerian lawyer reads it.
+- MemberBadge has not been seen in a browser: /profile needs a session. The copy is confirmed present in both the SSR and client bundles, and "OAU verified" survives only inside an explanatory comment in a source map.
+- Each existing member still has three old invite codes the app does not show. /invite shows the referral link instead, which is the path that replaced them.
