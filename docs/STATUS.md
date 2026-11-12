@@ -7,7 +7,7 @@
 - M3b player (provider in shell, mini-player, Now Playing, seek, queue, saves, follows, play counts, genre filter, Media Session).
 - M3c profile photos (private avatars bucket), public artist page, public follower count, artist_photo_path.
 - Referral links, step 1 complete: /join/[slug] end to end (user-tested, consent recorded, signed-in redirect works), /invite, share controls, the studio card, /signup without a slug, /admin/links, /terms and /privacy, and the terms interstitial. The gate was verified by the user in both directions: a member with no consent record, and a version bump through /admin/links.
-- Intents vocabulary and onboarding (0021): five intents, at most 4; the intents gate in src/proxy.ts; and /profile's four states, NameStep / TasteStep / PhotoStep / the profile. The chips, counter, padlock and gate are user-verified; TasteStep and PhotoStep are not yet seen in a browser.
+- Intents vocabulary and onboarding (0021): five intents, at most 4; the intents gate in src/proxy.ts; and /profile's four states, NameStep / TasteStep / PhotoStep / the profile. All user-verified in a browser: the chips, counter, padlock, the gate, and TasteStep holding its selection across a song being added.
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
@@ -86,7 +86,7 @@ What TasteStep holds locally and what writes as you go is not uniform, and the r
 
 State 3 is selected by a URL parameter rather than by anything stored, because skipping a photo is a legitimate end state and no column distinguishes "skipped" from "not asked yet". Nothing links to ?step=photo except the redirect at the end of TasteStep, so once somebody reaches /feed the parameter is gone and nothing puts it back; typing it by hand reopens an uploader that has a Skip button.
 
-NOT yet seen in a browser: TasteStep and PhotoStep both need a session. The first thing to check is whether the chip selections survive adding a song, since addPinnedSong revalidates /profile while TasteStep is holding intents and genres in component state.
+Verified in a browser. The one that was in doubt: TasteStep keeps its intent and genre selection when a song is added, even though addPinnedSong calls revalidatePath("/profile") while that selection is in component state. React reconciles the new tree with TasteStep still mounted in the same position, so the state survives — which is what makes it safe to reuse PinnedSongs here rather than deferring its writes. Anything that moves TasteStep to a different branch of the conditional, or gives it a key, would break that and should be tested the same way.
 
 All six review revisions are now in. Revision 5 (cache referral_link_status 30 s per slug, rate-limit repeated misses per IP) landed in d163c49 and 81f11d8; the miss bucket needed 0020 before it worked at all.
 
