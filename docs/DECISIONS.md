@@ -1,7 +1,8 @@
 # Decisions and why
 
 ## Product
-- Music is the identity and the hook; dating is one intent among several ("friends", "jam partners", "events", "open to something more"). "Open to something more" is visible to a person only if they chose it too.
+- Music is the identity and the hook; dating is one intent among several. The five, fixed by profiles_intents_known in 0021: "friends", "jam partners", "events", "network", "meet someone". "Meet someone" is visible to a person only if they chose it too; the other four are shown freely. It replaced "open to something more" (0006), which was deleted from existing rows rather than renamed — a vague openness and naming what you want are different statements, and carrying the old pick across would have answered that question on somebody's behalf. Anyone affected is asked again by the intents gate.
+- At most 4 of the 5 intents (profiles_intents_max, deliberately left at 4 by 0021). Nobody can pick everything, so a filled column always carries a preference rather than a shrug — which is the only reason the column is worth matching on.
 - Retention hooks (unproven; measure in the beta): artists checking their numbers, a weekly campus chart, fresh drops. Not intents.
 - Launch is OAU only (testing ground; scale-out undecided). The name must not contain OAU. "OAU" appears only as a plain-text pill. Never use official OAU crests or logos.
 - Audio: campus artists upload their own tracks (max 5 published, 10 MB, mp3/m4a). Mainstream songs are metadata only (title/artist via the iTunes search from the browser; no Apple artwork or previews stored). No general streaming catalog. No in-app chat (a WhatsApp/Instagram handoff after mutual consent). No video, no feed posts. Other creatives and news come after the beta.

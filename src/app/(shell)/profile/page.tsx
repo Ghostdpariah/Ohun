@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ChevronRight, SlidersHorizontal, UserPlus } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { IdentityCard } from "@/components/profile/identity-card";
+import { IntentStep } from "@/components/profile/intent-step";
 import { NameStep } from "@/components/profile/name-step";
 import { PhotoVisibilitySelector } from "@/components/profile/photo-visibility";
 import { PinnedSongs } from "@/components/profile/pinned-songs";
@@ -38,10 +39,28 @@ export default async function ProfilePage({
   }
 
   const { profile, songs, isArtist, userId } = result.data;
-  const named = profile.display_name_set;
   const banner = isProfileErrorCode(error)
     ? PROFILE_ERROR_MESSAGES[error]
     : null;
+
+  /*
+    Three states, in order, and only one renders.
+
+      1. no name     -> NameStep
+      2. no intents  -> IntentStep
+      3. both set    -> the profile
+
+    The first two replace the page rather than sitting on it. Each is one
+    decision with one control, which is the whole reason the gates in
+    src/proxy.ts send people here: a gate that drops somebody on a full
+    profile screen has told them to do something without saying what.
+
+    The order matches the gates, and it has to: the taste chips cannot render
+    before a name exists, because state 1 is showing instead.
+  */
+  const named = profile.display_name_set;
+  const needsIntents = named && profile.intents.length === 0;
+  const onboarding = !named || needsIntents;
 
   // Minted here, on the server, with this member's own session. The path itself
   // never reaches the client — only this expiring URL does.
@@ -53,7 +72,9 @@ export default async function ProfilePage({
         <h1 className="text-[26px] font-extrabold tracking-[-0.5px]">
           Your taste
         </h1>
-        {named ? (
+        {/* Hidden during onboarding: both steps are one decision, and
+            Settings is a door out of it. */}
+        {onboarding ? null : (
           <Link
             href="/settings"
             aria-label="Settings"
@@ -61,7 +82,7 @@ export default async function ProfilePage({
           >
             <SlidersHorizontal aria-hidden="true" size={22} strokeWidth={2} />
           </Link>
-        ) : null}
+        )}
       </header>
 
       {banner ? (
@@ -73,9 +94,10 @@ export default async function ProfilePage({
         </div>
       ) : null}
 
-      {/* Nothing else is shown until the person has chosen a name. */}
       {!named ? (
         <NameStep />
+      ) : needsIntents ? (
+        <IntentStep />
       ) : (
         <>
           <IdentityCard

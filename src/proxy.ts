@@ -143,6 +143,37 @@ export async function proxy(request: NextRequest) {
     return redirectTo(request, response, "/profile", pathname, undefined, false);
   }
 
+  // ---------------------------------------------------------------------
+  // Intents gate.
+  //
+  // An empty intents array means the person has not said what they are here
+  // for, and that is the whole input to matching — a member with none is
+  // somebody M4 can do nothing with. 0021 also emptied it for anybody whose
+  // only pick was 'open_to_more', which is deliberate: that intent was
+  // deleted rather than renamed, so they are being asked again rather than
+  // answered for.
+  //
+  // AFTER the name gate, not before. The taste chips do not render until
+  // display_name_set is true — /profile shows the name step instead — so
+  // gating on intents first would send somebody to a page that cannot show
+  // them the thing they are being sent for. Both gates target /profile, so
+  // today the difference is invisible; it stops being invisible the moment
+  // the taste picker gets its own route.
+  //
+  // A redirect, like the gate above it, not a rewrite. The one rewrite in
+  // this file is /unavailable, where the URL has to survive so a refresh
+  // retries the real page. Here a rewrite would render /profile while the
+  // address bar still said /feed, and the chip toggles are server actions
+  // whose revalidatePath("/profile") would not touch what /feed rendered —
+  // so a tap would appear to do nothing.
+  //
+  // intents is `not null default '{}'` (0006), so this is an array, never
+  // null. /profile is exempt or it redirects to itself forever.
+  // ---------------------------------------------------------------------
+  if (profile.intents.length === 0 && pathname !== "/profile") {
+    return redirectTo(request, response, "/profile", pathname, undefined, false);
+  }
+
   return response;
 }
 

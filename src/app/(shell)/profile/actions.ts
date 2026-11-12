@@ -5,7 +5,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { logDevError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
-import { MAX_PINNED_SONGS } from "@/lib/profile/constants";
+import {
+  MAX_INTENTS,
+  MAX_PINNED_SONGS,
+  type Intent,
+} from "@/lib/profile/constants";
 import {
   PROFILE_ERROR_MESSAGES,
   type ProfileErrorCode,
@@ -319,6 +323,31 @@ export async function toggleIntent(formData: FormData): Promise<void> {
   // Same dedupe as genres.
   const next = Array.from(new Set(toggled));
 
+  /*
+    Checked here as well as by profiles_intents_max, for the message rather
+    than for safety. There are five chips and a ceiling of four (0021), so
+    this is a refusal a person will actually meet, and the constraint on its
+    own produces 23514 — which the branch below can only render as "that value
+    is not allowed", about a value that is perfectly allowed.
+
+    Genres need no equivalent: there are exactly seven and the ceiling is
+    seven, so the limit is unreachable by tapping.
+  */
+  if (next.length > MAX_INTENTS) {
+    failToProfile("too_many_intents");
+  }
+
+  /*
+    And the floor. This is a consequence of the intents gate rather than a
+    rule of its own: with an empty array the proxy sends you to the taste
+    step, so removing your last intent from the editor would yank you out of
+    your own profile and into onboarding on the very next render. Refusing the
+    write is the only version of this that is not a trap.
+  */
+  if (next.length === 0) {
+    failToProfile("need_one_intent");
+  }
+
   const { error } = await supabase
     .from("profiles")
     .update({ intents: next })
@@ -326,10 +355,79 @@ export async function toggleIntent(formData: FormData): Promise<void> {
 
   if (error) {
     logDevError("toggleIntent", error);
+
+    // 23514 can still arrive: the constraint covers the vocabulary as well as
+    // the count, and it is the authority either way.
     failToProfile(error.code === "23514" ? "not_allowed" : "save_failed");
   }
 
   revalidatePath("/profile");
+}
+
+// ---------------------------------------------------------------------------
+// The intent step
+//
+// One write for the whole array, unlike toggleIntent above. IntentStep holds
+// the selection in component state and submits once, because writing per tap
+// would make intents non-empty on the first tap and the step would vanish
+// mid-choice.
+//
+// Everything is validated again here. The client disables chips at the limit
+// and the Continue button below one pick, and neither of those is a
+// constraint — a Server Action is as reachable as any other endpoint.
+// ---------------------------------------------------------------------------
+export async function saveIntents(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const raw = formData.getAll("intent");
+
+  if (raw.length === 0) {
+    return { status: "error", message: PROFILE_ERROR_MESSAGES.need_one_intent };
+  }
+
+  if (raw.length > MAX_INTENTS) {
+    return {
+      status: "error",
+      message: PROFILE_ERROR_MESSAGES.too_many_intents,
+    };
+  }
+
+  const picked: Intent[] = [];
+
+  for (const entry of raw) {
+    const parsed = parseIntent(entry);
+    if (!parsed.ok) return { status: "error", message: parsed.error };
+
+    // A repeated value would pass the count check and then land in the column
+    // twice. Deduped before the write, same as the toggles above.
+    if (!picked.includes(parsed.value)) picked.push(parsed.value);
+  }
+
+  const userId = await currentUserId();
+  if (!userId) {
+    return { status: "error", message: PROFILE_ERROR_MESSAGES.session_expired };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ intents: picked })
+    .eq("id", userId);
+
+  if (error) {
+    logDevError("saveIntents", error);
+    return { status: "error", message: messageForDbError(error, "save_failed") };
+  }
+
+  revalidatePath("/profile");
+
+  // Straight to the feed rather than back to the profile they have never
+  // seen. The gate stops firing the moment the write commits, so this is the
+  // first page they can actually reach.
+  //
+  // Last statement, in no try block: redirect() works by throwing.
+  redirect("/feed");
 }
 
 // ---------------------------------------------------------------------------

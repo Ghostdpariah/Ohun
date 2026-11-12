@@ -25,7 +25,8 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 
 ## Behavior notes
 - Matches: "Say hi" sends a request. The other person must accept before any WhatsApp or Instagram handle is revealed.
-- The "Open to something more" intent is visible to a person only when they chose it too.
+- The "Meet someone" intent is visible to a person only when they chose it too; "Friends", "Jam partners", "Events" and "Network" are shown freely. It carries a padlock on the chip; the others do not.
+- Five intents, pick at most 4, so the chip row shows a "n of 4" count. The profile-*.html screens still draw the old "Open to something more" chip and are stale on this point (it was replaced in 0021).
 - Photo visibility: default "Matches only", optional "Everyone on campus".
 - Mini-player persists across Feed, Chart, Matches and Profile.
 - Audio: artists upload their own tracks, compressed for playback. Max 5 tracks per artist.

@@ -10,10 +10,12 @@
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
-0001-0020 are ALL APPLIED to the user's development Supabase project.
-0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version; 0019 current_terms_version; 0020 widen check_rate_limit's bucket guard AND the signup_attempts CHECK to allow join_ip, join_email, join_miss.
+0001-0021 are ALL APPLIED to the user's development Supabase project.
+0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version; 0019 current_terms_version; 0020 widen check_rate_limit's bucket guard AND the signup_attempts CHECK to allow join_ip, join_email, join_miss; 0021 intents vocabulary (open_to_more deleted from existing rows, then profiles_intents_known re-added as friends/jam_partners/events/network/meet_someone, with profiles_intents_max deliberately still 4).
 
-The directory holds exactly 0001-0020.
+The directory holds exactly 0001-0021.
+
+0021 is the only migration here wrapped in an explicit `begin; ... commit;`. Its shape is drop constraint, update data, add constraint, which is precisely what leaves a table half-migrated: a failed add would have left public.profiles with no allowlist on intents at all. If it ever errors mid-run, `rollback;` before anything else.
 
 ### Applying 0017 or 0018 to a database that already has a draft: the 42P13 risk
 Settled for development — both are applied. This section stays because it applies again, in full, the first time these files are run against the production project, and because it is the reason the production run must not be done casually.

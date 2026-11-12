@@ -10,6 +10,15 @@ export const PROFILE_ERROR_MESSAGES = {
   slot_taken: "You already have a song in that slot. Try again.",
   song_missing: "That song is no longer on your profile. Reload and try again.",
   too_many_songs: "You can pin at most 3 songs. Replace one instead.",
+  // Five chips, a ceiling of four (profiles_intents_max, kept at 4 by 0021).
+  // The generic not_allowed used to cover this, and "that value is not
+  // allowed" is not an answer to "why did my tap do nothing".
+  too_many_intents:
+    "You can pick at most 4. Tap one you have already chosen to swap it out.",
+  // The floor, not the ceiling. The intents gate in src/proxy.ts holds anybody
+  // with an empty array on the taste step, so letting the last one be removed
+  // would drop somebody straight back into onboarding from their own profile.
+  need_one_intent: "Pick at least one. Swap this for another instead.",
   permission: "You do not have permission to change that.",
 } as const;
 

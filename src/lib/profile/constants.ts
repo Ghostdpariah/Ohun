@@ -21,7 +21,8 @@ export const INTENTS = [
   "friends",
   "jam_partners",
   "events",
-  "open_to_more",
+  "network",
+  "meet_someone",
 ] as const;
 
 export type Intent = (typeof INTENTS)[number];
@@ -30,8 +31,26 @@ export const INTENT_LABELS: Record<Intent, string> = {
   friends: "Friends",
   jam_partners: "Jam partners",
   events: "Events",
-  open_to_more: "Open to something more",
+  network: "Network",
+  meet_someone: "Meet someone",
 };
+
+/**
+ * The one intent that is not shown to other people unless they picked it too.
+ *
+ * It replaced 'open_to_more' in 0021, and the mutual-visibility rule came with
+ * it: 'network' and the other three are shown freely. Named here rather than
+ * compared inline so the matching code in M4 and the chip in TasteChips cannot
+ * disagree about which intent the rule covers.
+ */
+export const MUTUAL_ONLY_INTENT: Intent = "meet_someone";
+
+/**
+ * Mirrors profiles_intents_max in 0006, which 0021 deliberately left at 4
+ * while taking the list to five. Nobody can pick everything, so a filled
+ * column always carries a preference rather than a shrug.
+ */
+export const MAX_INTENTS = 4;
 
 export const PHOTO_VISIBILITY_OPTIONS = [
   { value: "matches", label: "Matches only" },
