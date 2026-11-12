@@ -35,6 +35,24 @@ export const CAP_MIN = 1;
 export const CAP_MAX = 5000;
 
 /**
+ * Mirrors the `~ '[[:cntrl:]]'` checks in 0009, 0016 and 0018: the C0 range
+ * plus DEL. Postgres refuses a label or a terms version containing one, and
+ * this lets a form say so in a sentence instead of surfacing invalid_link.
+ */
+export const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/**
+ * A link id, as list_links() returns it. Checked before it reaches
+ * set_link_active() or set_link_cap() so a junk value produces our own
+ * "that link is gone" rather than a 22P02 the copy map has no entry for.
+ *
+ * Not a security boundary: both functions require is_manager() regardless of
+ * what id arrives, and neither leaks anything about an id that does not exist.
+ */
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
  * Form field names, shared so the client form and the server action cannot
  * drift. A renamed input that only one side knows about fails silently.
  */
@@ -100,6 +118,113 @@ export function isLinkStatus(value: unknown): value is LinkStatus {
     value === "open" || value === "full" || value === "closed" || value === "invalid"
   );
 }
+
+export function isLinkKind(value: unknown): value is LinkKind {
+  return value === "member" || value === "artist" || value === "campaign";
+}
+
+// ---------------------------------------------------------------------------
+// The manager screen
+//
+// Two row shapes live here rather than in queries.ts, which imports
+// "server-only": /admin/links renders both from client components, and a
+// client file importing a type out of a server-only module relies on the
+// bundler erasing `import type` correctly. Rule 5 in CLAUDE.md is the one that
+// has already cost a day, so the shapes sit on the safe side of the line
+// instead. Same reason ReferralLinkStatus is here.
+// ---------------------------------------------------------------------------
+
+/** A row of list_links() (0018). No owner, no updated_by: both name a person. */
+export type AdminLinkRow = {
+  id: string;
+  slug: string;
+  kind: LinkKind;
+  /**
+   * For a campaign link, what the manager typed. For an artist link, the
+   * artist's name — checked for control characters and length only (0009),
+   * never for markup, so render it as a JSX text child and never through
+   * dangerouslySetInnerHTML. For a member link it is the literal word
+   * "Member" (0016), which is why the screen shows the slug instead.
+   */
+  label: string;
+  joins: number;
+  active_7d: number;
+  max_joins: number;
+  active: boolean;
+  /** Null until a manager touches the link. Never accompanied by who. */
+  updated_at: string | null;
+};
+
+/** The app_settings row get_limits(), update_limits() and set_terms_version() return. */
+export type AppLimits = {
+  signups_open: boolean;
+  max_members: number;
+  max_joins_per_day: number;
+  member_link_max_joins: number;
+  artist_link_max_joins: number;
+  campaign_default_max_joins: number;
+  terms_version: string;
+  updated_at: string;
+};
+
+/**
+ * Form field names for the manager screen. Same reason as JOIN_FIELDS: a
+ * renamed input that only one side knows about fails silently, and these are
+ * read by five server actions.
+ */
+export const ADMIN_FIELDS = {
+  linkId: "link_id",
+  label: "label",
+  slug: "slug",
+  maxJoins: "max_joins",
+  active: "active",
+  signupsOpen: "signups_open",
+  maxMembers: "max_members",
+  maxJoinsPerDay: "max_joins_per_day",
+  memberLinkMaxJoins: "member_link_max_joins",
+  artistLinkMaxJoins: "artist_link_max_joins",
+  campaignDefaultMaxJoins: "campaign_default_max_joins",
+  termsVersion: "terms_version",
+  currentTermsVersion: "current_terms_version",
+} as const;
+
+export type AdminFieldName = (typeof ADMIN_FIELDS)[keyof typeof ADMIN_FIELDS];
+
+/** The pill on a row. */
+export const LINK_KIND_LABELS: Record<LinkKind, string> = {
+  member: "Member",
+  artist: "Artist",
+  campaign: "Campaign",
+};
+
+/** The filter chips, in the order the design puts them. */
+export const LINK_KIND_FILTERS: readonly LinkKind[] = [
+  "campaign",
+  "artist",
+  "member",
+];
+
+export const LINK_KIND_PLURALS: Record<LinkKind, string> = {
+  member: "Members",
+  artist: "Artists",
+  campaign: "Campaigns",
+};
+
+/**
+ * Mirrors the ranges update_limits() enforces (0018). Deliberately separate
+ * from CAP_MIN/CAP_MAX above: those mirror set_link_cap(), and the two happen
+ * to agree today. Collapsing them would hide it when they stop agreeing.
+ */
+export const LIMIT_RANGES = {
+  maxMembers: { min: 1, max: 5000 },
+  maxJoinsPerDay: { min: 1, max: 2000 },
+  memberLinkMaxJoins: { min: 1, max: 5000 },
+  artistLinkMaxJoins: { min: 1, max: 5000 },
+  campaignDefaultMaxJoins: { min: 1, max: 5000 },
+} as const;
+
+/** Mirrors the 1..40 range set_terms_version() enforces (0018). */
+export const TERMS_VERSION_MAX_LENGTH = 40;
 
 /** Normalises a slug the way referral_link_status() does: lower(btrim(…)). */
 export function normaliseSlug(raw: string): string {

@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/log";
 import {
   normaliseSlug,
+  type AdminLinkRow,
+  type AppLimits,
   type LinkKind,
   type ReferralLinkStatus,
   isLinkStatus,
@@ -295,29 +297,11 @@ export const cachedIsAdmin = cache(getIsAdmin);
 // The manager surface
 // ---------------------------------------------------------------------------
 
-export type AdminLinkRow = {
-  id: string;
-  slug: string;
-  kind: LinkKind;
-  label: string;
-  joins: number;
-  active_7d: number;
-  max_joins: number;
-  active: boolean;
-  /** Null until a manager touches the link. Never accompanied by who. */
-  updated_at: string | null;
-};
-
-export type AppLimits = {
-  signups_open: boolean;
-  max_members: number;
-  max_joins_per_day: number;
-  member_link_max_joins: number;
-  artist_link_max_joins: number;
-  campaign_default_max_joins: number;
-  terms_version: string;
-  updated_at: string;
-};
+/**
+ * AdminLinkRow and AppLimits are declared in constants.ts, not here: the
+ * manager screen renders both from client components, and this module imports
+ * "server-only". See the note there.
+ */
 
 /** The narrowed row the three write functions return: no owner, no updated_by. */
 export type NarrowLinkRow = {
