@@ -17,7 +17,10 @@
 - Old invite codes and redeem_invite stay as an admin fallback.
 
 ## Privacy and safety
-- Profile photos: private bucket, 512px WebP, 300-second signed URLs minted on the server. Visible to the owner, and to every member on an artist's public page (artists consent when approved). Matches will see them later via can_view_avatar() (the single place to extend; M5 must make blocked pairs return false before any match branch).
+- Profile photos: private bucket, 512px WebP, 300-second signed URLs minted on the server. SIX SLOTS per person since 0022, each with its own visibility — everyone, matches or hidden — and each slot's setting shown inline under it, never behind a menu.
+- Photo visibility defaults to "everyone" for a NEW photo (0022), which is a widening: before this, a non-artist's photo was visible to nobody but themselves and an artist's to every member regardless of the setting. The inline control is what makes that defensible — the default is open, but it is always on screen and one tap from changing. The 0023 backfill copies each existing photo's old value across as-is, so nothing anybody already uploaded widened because the default changed.
+- No owner is special-cased. An artist may restrict their own slot 1; artist_photo_path() then returns null and the artist page shows their initial. A rule forbidding that was written and dropped: it stopped one of four ways to end up with no picture, so it bought a speed bump and no guarantee, at the price of a control that could refuse.
+- can_view_photo() is the single place to extend (it replaced can_view_avatar() for the new table): matches land there, and M5 must make blocked pairs return false before any match branch.
 - Display names derived from an email are never shown (display_name_set); artist pages use artist_name.
 - Photos and tracks: removal through status/clear functions; takedown is manual for the beta.
 

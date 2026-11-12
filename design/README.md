@@ -27,6 +27,8 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 - Matches: "Say hi" sends a request. The other person must accept before any WhatsApp or Instagram handle is revealed.
 - The "Meet someone" intent is visible to a person only when they chose it too; "Friends", "Jam partners", "Events" and "Network" are shown freely. It carries a padlock on the chip; the others do not.
 - Five intents, pick at most 4, so the chip row shows a "n of 4" count. The profile-*.html screens still draw the old "Open to something more" chip and are stale on this point (it was replaced in 0021).
-- Photo visibility: default "Matches only", optional "Everyone on campus".
+- Photo visibility is PER PHOTO, not per profile: six slots, each one "Everyone", "Matches only" or "Hidden", defaulting to "Everyone". The control sits inline under every slot and reads "Visible to: Everyone — change", tapping to cycle. It must never be moved into a menu: the default is open, so the setting being visible is the thing that makes the default fair. PhotoStep in onboarding carries the same control with the same default.
+- Deleting a photo leaves its slot empty. Nothing shifts up, so slot 2 stays slot 2.
+- Slot 1 is the primary — the nav avatar and the artist page. An artist may restrict it like any other; the artist page then shows their initial.
 - Mini-player persists across Feed, Chart, Matches and Profile.
 - Audio: artists upload their own tracks, compressed for playback. Max 5 tracks per artist.
