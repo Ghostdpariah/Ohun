@@ -8,7 +8,7 @@ import {
 } from "@/app/(shell)/profile/actions";
 import { clearMyPhoto, setMyPhoto } from "@/app/(shell)/profile/photo-actions";
 import { Avatar } from "@/components/avatar";
-import { VerifiedBadge } from "@/components/profile/verified-badge";
+import { MemberBadge } from "@/components/profile/member-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_DISPLAY_NAME } from "@/lib/profile/constants";
@@ -175,9 +175,8 @@ export function IdentityCard({
           <>
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-extrabold">{displayName}</p>
-              <p className="mt-1 flex items-center gap-1.5 text-[12px] font-extrabold tracking-[0.3px] text-accent-text">
-                <VerifiedBadge />
-                OAU verified
+              <p className="mt-1.5">
+                <MemberBadge />
               </p>
             </div>
 
