@@ -58,7 +58,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *   artists            artists_select_members — any member may read the row
  *   tracks             tracks_select_published — published rows only
  *   artist_follower_count()  a count, never the followers
- *   artist_photo_path()      the path, only where can_view_avatar() allows
+ *   artist_photo_path()      the path, only where can_view_photo() allows
  *   artist_follows     own rows only, which is exactly the "am I following"
  *                      question and nothing more
  */

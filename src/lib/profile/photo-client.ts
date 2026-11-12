@@ -92,7 +92,7 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
 }
 
 export type UploadedPhoto =
-  | { ok: true; path: string }
+  | { ok: true; path: string; photoId: string }
   | { ok: false; error: string };
 
 /**
@@ -101,13 +101,20 @@ export type UploadedPhoto =
  * upsert is false on purpose: a uuid collision should fail loudly rather than
  * overwrite a photo someone is already using. The bucket has no UPDATE policy,
  * so an overwrite would be refused anyway.
+ *
+ * RETURNS THE UUID AS WELL AS THE PATH. It has always minted one; it just did
+ * not hand it back, because 0013's set_my_photo() took the whole path. 0022's
+ * set_photo_slot() takes the id instead and builds the key from the caller's
+ * own id server-side, so the id is what the next step needs. The path is still
+ * returned for the old pair, which stays until a later cleanup landing.
  */
 export async function uploadAvatar(
   userId: string,
   blob: Blob,
 ): Promise<UploadedPhoto> {
   const supabase = createClient();
-  const path = avatarPath(userId, crypto.randomUUID());
+  const photoId = crypto.randomUUID();
+  const path = avatarPath(userId, photoId);
 
   const { error } = await supabase.storage
     .from(AVATAR_BUCKET)
@@ -117,5 +124,5 @@ export async function uploadAvatar(
     return { ok: false, error: "We could not upload that photo. Try again." };
   }
 
-  return { ok: true, path };
+  return { ok: true, path, photoId };
 }

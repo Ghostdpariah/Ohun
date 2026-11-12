@@ -47,3 +47,45 @@ export async function signedAvatarUrl(
 
   return data?.signedUrl ?? null;
 }
+
+/**
+ * The same exchange for a whole grid, in one request.
+ *
+ * Six slots would otherwise be six round trips to storage on every render of
+ * /profile. createSignedUrls takes the batch and reports per-path failures,
+ * which matters here: one unreadable object must not cost the other five their
+ * URLs.
+ *
+ * Returns a map keyed by path. A path that could not be signed is simply
+ * absent, and the caller falls back to the initial for that slot — the same
+ * deliberate degradation signedAvatarUrl makes, for the same reason.
+ */
+export async function signedAvatarUrls(
+  paths: string[],
+): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+
+  if (paths.length === 0) return urls;
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.storage
+    .from(AVATAR_BUCKET)
+    .createSignedUrls(paths, AVATAR_SIGNED_URL_SECONDS);
+
+  if (error) {
+    logServerError("avatars:createSignedUrls", error);
+    return urls;
+  }
+
+  for (const entry of data ?? []) {
+    // Each entry carries its own error. A refusal on one path is normal — the
+    // storage policy is evaluated per object — so it is skipped rather than
+    // logged as a fault.
+    if (entry.signedUrl && entry.path) {
+      urls.set(entry.path, entry.signedUrl);
+    }
+  }
+
+  return urls;
+}

@@ -52,9 +52,19 @@ export function avatarPath(userId: string, id: string): string {
 export type PhotoActionResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Maps the P0013–P0016 refusals from set_my_photo() onto copy a person can act
- * on. Shared because the server action returns these strings and the browser
- * renders them.
+ * Maps every photo refusal onto copy a person can act on. Shared because the
+ * server actions return these strings and the browser renders them.
+ *
+ * P0013-P0016 come from both set_my_photo() (0013) and set_photo_slot()
+ * (0022), which reuse the same four codes for the same four failures — the
+ * object is missing, too large, the wrong type, or the reference is unusable.
+ * That reuse is why this one map still covers both models during the
+ * transition.
+ *
+ * P0035, P0036 and P0038 are 0022's own: a slot number outside 1 to 6, a
+ * visibility value that is not one of the three, and a slot with no photo in
+ * it. P0037 is deliberately absent — it was the artist slot-1 refusal, which
+ * was dropped before 0022 was applied, and it is a free code.
  */
 export function photoErrorMessage(code: string | null | undefined): string {
   switch (code) {
@@ -66,6 +76,12 @@ export function photoErrorMessage(code: string | null | undefined): string {
       return "That photo is too large. Try a smaller one.";
     case "P0016":
       return "That file is not a WebP. Use Chrome if this keeps happening.";
+    case "P0035":
+      return "That is not one of your six photo slots.";
+    case "P0036":
+      return "That is not one of the visibility settings.";
+    case "P0038":
+      return "There is no photo in that slot. Reload and try again.";
     default:
       return "We could not save that photo. Try again.";
   }
