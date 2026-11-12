@@ -4,8 +4,8 @@ import { ChevronRight, SlidersHorizontal, UserPlus } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { IdentityCard } from "@/components/profile/identity-card";
 import { NameStep } from "@/components/profile/name-step";
+import { PhotoGrid } from "@/components/profile/photo-grid";
 import { PhotoStep } from "@/components/profile/photo-step";
-import { PhotoVisibilitySelector } from "@/components/profile/photo-visibility";
 import { PinnedSongs } from "@/components/profile/pinned-songs";
 import { PrivacyNote } from "@/components/profile/privacy-note";
 import { TasteChips } from "@/components/profile/taste-chips";
@@ -16,16 +16,17 @@ import {
   isProfileErrorCode,
 } from "@/lib/profile/errors";
 import { getProfilePageData } from "@/lib/profile/queries";
-import { signedAvatarUrl } from "@/lib/profile/photo";
+import { getMyPhotos, primaryPhoto } from "@/lib/profile/photos";
 
 export default async function ProfilePage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; step?: string }>;
 }) {
-  const [{ error, step }, result] = await Promise.all([
+  const [{ error, step }, result, photos] = await Promise.all([
     searchParams,
     getProfilePageData(),
+    getMyPhotos(),
   ]);
 
   // A failed lookup is not a missing profile: show the fault rather than
@@ -73,9 +74,18 @@ export default async function ProfilePage({
   const photoStep = named && !needsTaste && step === "photo";
   const onboarding = !named || needsTaste || photoStep;
 
-  // Minted here, on the server, with this member's own session. The path itself
-  // never reaches the client — only this expiring URL does.
-  const photoUrl = await signedAvatarUrl(profile.photo_path);
+  /*
+    Photos come from profile_photos now (0022), not profiles.photo_path. The
+    old column is still selected and still in the schema contract — a later
+    migration drops it — but nothing on this screen reads it any more.
+
+    A failed read is a null grid, not a dead page: PhotoGrid says so in its own
+    section and everything else still renders. The signed URLs were minted
+    inside getMyPhotos(), on the server; the paths they were made from stop at
+    PhotoGrid.
+  */
+  const grid = photos.status === "ok" ? photos.data : null;
+  const primary = grid ? primaryPhoto(grid) : null;
 
   return (
     <div className="px-5 pb-6">
@@ -112,18 +122,15 @@ export default async function ProfilePage({
       ) : photoStep ? (
         <PhotoStep
           displayName={profile.display_name}
-          photoUrl={photoUrl}
-          hasPhoto={profile.photo_path !== null}
+          photo={primary ? { url: primary.url, visibility: primary.visibility } : null}
           userId={userId}
+          unavailable={grid === null}
         />
       ) : (
         <>
           <IdentityCard
             displayName={profile.display_name}
-            photoUrl={photoUrl}
-            hasPhoto={profile.photo_path !== null}
-            userId={userId}
-            isArtist={isArtist}
+            photoUrl={primary?.url ?? null}
           />
 
           <div className="mt-6 flex items-baseline justify-between">
@@ -166,7 +173,7 @@ export default async function ProfilePage({
             <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />
           </Link>
 
-          <PhotoVisibilitySelector value={profile.photo_visibility} />
+          <PhotoGrid grid={grid} userId={userId} isArtist={isArtist} />
 
           <PrivacyNote />
         </>

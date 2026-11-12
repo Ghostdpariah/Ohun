@@ -1,11 +1,8 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { DatabaseError } from "@/components/database-error";
 import { signOut } from "@/app/settings/actions";
-import { getPhotoVisibility } from "@/lib/profile/queries";
 import { cachedIsManager } from "@/lib/referrals/queries";
-import { PHOTO_VISIBILITY_LABELS } from "@/lib/profile/constants";
 
 type Row = { label: string; value?: string; href?: string };
 
@@ -46,21 +43,9 @@ function SettingsRow({ label, value, href }: Row) {
 }
 
 export default async function SettingsPage() {
-  // The photo-visibility setting lives on the profile screen; this row reports
-  // the stored value and takes you there.
-  //
   // is_manager() goes through the request-scoped cached form, so if anything
   // else on this page ever gates on the same check it costs one RPC, not two.
-  const [visibility, manager] = await Promise.all([
-    getPhotoVisibility(),
-    cachedIsManager(),
-  ]);
-
-  if (visibility.status === "error") {
-    return (
-      <DatabaseError table={visibility.table} error={visibility.error} />
-    );
-  }
+  const manager = await cachedIsManager();
 
   // A failed role check hides the row rather than taking the screen down. It
   // is a navigation shortcut, and /admin/links enforces the real boundary
@@ -70,9 +55,12 @@ export default async function SettingsPage() {
   const isManager = manager.status === "ok" && manager.data;
 
   const privacyRows: Row[] = [
+    // No single value to report any more: visibility is per photo (0022), and
+    // six settings do not collapse into one word. The row says where they
+    // live and takes you there.
     {
-      label: "Who can see my photo",
-      value: PHOTO_VISIBILITY_LABELS[visibility.value],
+      label: "Who can see my photos",
+      value: "Per photo",
       href: "/profile",
     },
     // Blocked people is still a stub — it lands in M5.

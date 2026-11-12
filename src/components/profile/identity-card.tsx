@@ -1,135 +1,53 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { useActionState, useEffect, useState } from "react";
 import {
   updateDisplayName,
   type FormState,
 } from "@/app/(shell)/profile/actions";
-import { clearMyPhoto, setMyPhoto } from "@/app/(shell)/profile/photo-actions";
 import { Avatar } from "@/components/avatar";
 import { MemberBadge } from "@/components/profile/member-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_DISPLAY_NAME } from "@/lib/profile/constants";
-import { preparePhoto, uploadAvatar } from "@/lib/profile/photo-client";
 
 const INITIAL: FormState = { status: "idle" };
 
 type IdentityCardProps = {
   /** Only ever rendered once the person has chosen this name. */
   displayName: string;
-  /** A short-lived signed URL, or null when there is no photo to show. */
+  /** A short-lived signed URL for slot 1, or null when it is empty. */
   photoUrl: string | null;
-  /** True when a path is recorded, even if signing the URL failed. */
-  hasPhoto: boolean;
-  userId: string;
-  /** Drives the line about the picture appearing on the artist page. */
-  isArtist: boolean;
 };
 
-export function IdentityCard({
-  displayName,
-  photoUrl,
-  hasPhoto,
-  userId,
-  isArtist,
-}: IdentityCardProps) {
+/**
+ * Name and face, and nothing that writes a photo.
+ *
+ * The picture here is slot 1 of the grid below, shown rather than edited:
+ * every photo on this screen is added, replaced, removed and set from one
+ * place, and that place is the grid. Two uploaders on one screen writing the
+ * same slot is how "which one did I use?" starts.
+ */
+export function IdentityCard({ displayName, photoUrl }: IdentityCardProps) {
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(
     updateDisplayName,
     INITIAL,
   );
 
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-
   // Close the editor once the server confirms the new name.
   useEffect(() => {
     if (state.status === "saved") setEditing(false);
   }, [state]);
 
-  /**
-   * Pick -> prepare -> upload -> record.
-   *
-   * The upload goes straight to storage with the person's own session, then
-   * setMyPhoto() records the path. If the server action fails it has already
-   * removed the object it was given, so there is nothing to clean up here.
-   */
-  async function handleFile(file: File) {
-    setPhotoError(null);
-    setPhotoBusy(true);
-
-    try {
-      const prepared = await preparePhoto(file);
-      if (!prepared.ok) {
-        setPhotoError(prepared.error);
-        return;
-      }
-
-      const uploaded = await uploadAvatar(userId, prepared.blob);
-      if (!uploaded.ok) {
-        setPhotoError(uploaded.error);
-        return;
-      }
-
-      const saved = await setMyPhoto(uploaded.path);
-      if (!saved.ok) setPhotoError(saved.error);
-    } catch {
-      setPhotoError("Something went wrong preparing that photo. Try another one.");
-    } finally {
-      setPhotoBusy(false);
-    }
-  }
-
-  async function handleRemove() {
-    setPhotoError(null);
-    setPhotoBusy(true);
-    try {
-      const result = await clearMyPhoto();
-      if (!result.ok) setPhotoError(result.error);
-    } finally {
-      setPhotoBusy(false);
-    }
-  }
-
   return (
     <section className="mt-2 rounded-[20px] bg-surface-1 p-4">
       <div className="flex items-start gap-3.5">
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={photoBusy}
-          aria-label={hasPhoto ? "Change profile photo" : "Add a profile photo"}
-          className="relative shrink-0 rounded-full disabled:opacity-60"
-        >
-          <Avatar
-            name={displayName}
-            src={photoUrl}
-            size={64}
-            className="bg-accent-fill text-on-accent"
-          />
-          {/* Decorative: the button already carries the accessible name. */}
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full bg-surface-3 text-text"
-          >
-            <Camera size={13} strokeWidth={2.2} />
-          </span>
-        </button>
-
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            // Reset first, so picking the same file twice still fires change.
-            event.target.value = "";
-            if (file) void handleFile(file);
-          }}
+        <Avatar
+          name={displayName}
+          src={photoUrl}
+          size={64}
+          className="bg-accent-fill text-on-accent"
         />
 
         {editing ? (
@@ -190,32 +108,6 @@ export function IdentityCard({
           </>
         )}
       </div>
-
-      {photoBusy ? (
-        <p className="mt-2 text-[13px] text-muted">Preparing your photo…</p>
-      ) : null}
-
-      {photoError ? (
-        <p role="alert" className="mt-2 text-[13px] leading-[1.4] text-danger">
-          {photoError}
-        </p>
-      ) : null}
-
-      {hasPhoto && !photoBusy ? (
-        <button
-          type="button"
-          onClick={() => void handleRemove()}
-          className="mt-2 text-[13px] font-bold text-muted underline-offset-2 hover:underline"
-        >
-          Remove photo
-        </button>
-      ) : null}
-
-      {isArtist ? (
-        <p className="mt-3 text-[13px] leading-[1.4] text-muted">
-          As an artist, your picture appears on your artist page.
-        </p>
-      ) : null}
     </section>
   );
 }

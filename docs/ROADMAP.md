@@ -13,7 +13,7 @@ One part of invite-links-*.html is NOT built: the top panel's two progress bars,
 Confirm with the user before building: where handles are entered (optional WhatsApp number and Instagram, private), match timing and count. Needs: match tables and weekly batch function, request/accept flow, consent-gated handle reveal, extend can_view_avatar for matched pairs, show names only when display_name_set, the matches screen states (new / request sent / both agreed).
 
 ## 3. M5 block and report
-Block/report sheet (design/screens/report-block-*), admin review queue, "blocked people" in Settings, blocked pairs must return false in can_view_avatar and matching, a takedown process for tracks and photos, the artist-page "more options" button appears here (omitted until now).
+Block/report sheet (design/screens/report-block-*), admin review queue, "blocked people" in Settings, blocked pairs must return false in can_view_photo and matching, a takedown process for tracks and photos, the artist-page "more options" button appears here (omitted until now).
 
 ## 4. M6 chart and analytics
 Weekly chart ranked by DISTINCT listeners excluding the artist's own plays; events needed to measure retention (signup, play, follow, save, match opened, chat tapped, day-N return); 12-month retention rule for track_plays.

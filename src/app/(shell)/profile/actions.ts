@@ -20,7 +20,6 @@ import {
   parseDisplayName,
   parseGenre,
   parseIntent,
-  parsePhotoVisibility,
   parsePosition,
   parseSong,
   parseSongSource,
@@ -456,26 +455,10 @@ export async function saveTaste(
 }
 
 // ---------------------------------------------------------------------------
-// Photo visibility (stored only in M2 — nothing reads it yet)
+// Photo visibility moved to slot-actions.ts
+//
+// It is per photo now (0022), set through set_photo_visibility() against
+// profile_photos rather than by updating a column on profiles. The old action
+// wrote profiles.photo_visibility, which nothing reads any more; the column
+// itself goes with the drop migration.
 // ---------------------------------------------------------------------------
-export async function setPhotoVisibility(formData: FormData): Promise<void> {
-  const visibility = parsePhotoVisibility(formData.get("photo_visibility"));
-  if (!visibility.ok) failToProfile("not_allowed");
-
-  const userId = await currentUserId();
-  if (!userId) failToProfile("session_expired");
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("profiles")
-    .update({ photo_visibility: visibility.value })
-    .eq("id", userId);
-
-  if (error) {
-    logDevError("setPhotoVisibility", error);
-    failToProfile(error.code === "23514" ? "not_allowed" : "save_failed");
-  }
-
-  revalidatePath("/profile");
-  revalidatePath("/settings");
-}

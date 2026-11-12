@@ -64,6 +64,20 @@ export const SLOT_VISIBILITY_HINTS: Record<SlotVisibility, string> = {
   hidden: "Only you.",
 };
 
+/**
+ * One filled slot, as a client component is allowed to see it.
+ *
+ * The storage path is deliberately absent. photos.ts reads it, signs it and
+ * drops it; PhotoGrid is where that happens for the profile screen. A client
+ * never needs the key and a signed URL expires, so this is the only shape that
+ * crosses the boundary.
+ */
+export type SlotPhoto = {
+  /** Short-lived signed URL, or null when signing was refused or failed. */
+  url: string | null;
+  visibility: SlotVisibility;
+};
+
 export function isSlotVisibility(value: unknown): value is SlotVisibility {
   return (
     typeof value === "string" &&

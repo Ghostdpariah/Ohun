@@ -3,13 +3,11 @@ import "server-only";
 import {
   isGenre,
   isIntent,
-  isPhotoVisibility,
   isSongSource,
   MAX_DISPLAY_NAME,
   MAX_SONG_FIELD,
   type Genre,
   type Intent,
-  type PhotoVisibility,
   type SongSource,
 } from "@/lib/profile/constants";
 
@@ -68,16 +66,6 @@ export function parseIntent(input: FormDataEntryValue | null): Parsed<Intent> {
   const value = asString(input).trim();
   if (!isIntent(value)) {
     return { ok: false, error: "That option is not on the list." };
-  }
-  return { ok: true, value };
-}
-
-export function parsePhotoVisibility(
-  input: FormDataEntryValue | null,
-): Parsed<PhotoVisibility> {
-  const value = asString(input).trim();
-  if (!isPhotoVisibility(value)) {
-    return { ok: false, error: "Pick who can see your photo." };
   }
   return { ok: true, value };
 }

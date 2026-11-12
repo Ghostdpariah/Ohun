@@ -1,20 +1,20 @@
-# Status (as of 2026-11-11)
+# Status (as of 2026-11-12)
 
 ## Built and working (user-tested on localhost)
 - M0 shell, tokens, theme toggle. M1 sign-up and sessions (invite codes, magic link, RLS, rate limits, /auth/confirm token-hash flow, proxy guards).
 - M2 profile and taste (genres, intents, three pinned songs with iTunes search, display name step).
 - M3a artists, direct-from-browser uploads (audio and covers), publish_track, feed from real data, signed-URL playback.
 - M3b player (provider in shell, mini-player, Now Playing, seek, queue, saves, follows, play counts, genre filter, Media Session).
-- M3c profile photos (private avatars bucket), public artist page, public follower count, artist_photo_path.
+- M3c profile photos (private avatars bucket), public artist page, public follower count, artist_photo_path. The single-photo part of M3c is SUPERSEDED by the six-slot model below; the bucket, the browser-side crop and encode, and the direct upload are unchanged.
 - Referral links, step 1 complete: /join/[slug] end to end (user-tested, consent recorded, signed-in redirect works), /invite, share controls, the studio card, /signup without a slug, /admin/links, /terms and /privacy, and the terms interstitial. The gate was verified by the user in both directions: a member with no consent record, and a version bump through /admin/links.
 - Intents vocabulary and onboarding (0021): five intents, at most 4; the intents gate in src/proxy.ts; and /profile's four states, NameStep / TasteStep / PhotoStep / the profile. All user-verified in a browser: the chips, counter, padlock, the gate, and TasteStep holding its selection across a song being added.
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
-0001-0021 are ALL APPLIED to the user's development Supabase project.
-0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version; 0019 current_terms_version; 0020 widen check_rate_limit's bucket guard AND the signup_attempts CHECK to allow join_ip, join_email, join_miss; 0021 intents vocabulary (open_to_more deleted from existing rows, then profiles_intents_known re-added as friends/jam_partners/events/network/meet_someone, with profiles_intents_max deliberately still 4).
+0001-0023 are ALL APPLIED to the user's development Supabase project.
+0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version; 0019 current_terms_version; 0020 widen check_rate_limit's bucket guard AND the signup_attempts CHECK to allow join_ip, join_email, join_miss; 0021 intents vocabulary (open_to_more deleted from existing rows, then profiles_intents_known re-added as friends/jam_partners/events/network/meet_someone, with profiles_intents_max deliberately still 4); 0022 profile_photos (six slots, per-slot visibility, no client grants, can_view_photo/my_photos/set_photo_slot/clear_photo_slot/set_photo_visibility, artist_photo_path rewritten against the new table); 0023 backfill of slot 1 from profiles.photo_path carrying each row's old visibility.
 
-The directory holds exactly 0001-0021.
+The directory holds exactly 0001-0023.
 
 0021 is the only migration here wrapped in an explicit `begin; ... commit;`. Its shape is drop constraint, update data, add constraint, which is precisely what leaves a table half-migrated: a failed add would have left public.profiles with no allowlist on intents at all. If it ever errors mid-run, `rollback;` before anything else.
 
@@ -54,7 +54,9 @@ Note that `drop function` matches on the argument list, so a draft carrying DIFF
 0019 and 0020 carry no 42P13 risk: 0019 creates a new function, and 0020 replaces check_rate_limit with the same signature and the same return type.
 
 ## Tests (supabase/tests)
-01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (verified 12/12 ok), 05 saves/follows, 06 plays, 07 avatars, 08 artist_photo_path, 09 referral join and caps (44 assertions), 10 referral admin and roles (50 assertions). 09 and 10 are recorded as passing in 72e4afb. The user did not paste every report for 05-08.
+01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (verified 12/12 ok), 05 saves/follows, 06 plays, 07 avatars, 08 artist_photo_path, 09 referral join and caps (44 assertions), 10 referral admin and roles (50 assertions), 11 profile photos and the check_rate_limit bucket guard (53 assertions, ran 1..53 all ok on 2026-11-12). 09 and 10 are recorded as passing in 72e4afb. The user did not paste every report for 05-08.
+
+11 NEVER DELETES FROM storage.objects. Supabase's protect_delete trigger refuses a direct DELETE from any client ("Use the Storage API instead", 42501), which is why the fixture insert ends `on conflict do nothing` and the transaction is the only cleanup. The first run of 11 failed on exactly that, in a cleanup delete copied out of habit from the auth.users pattern in 04-10. Any new test that touches storage inherits this rule.
 
 01 and 03 DO have the P0004 harness fix: both define a helper with `when assert_failure then` alongside `when others then`, and 01 carries the comment explaining why.
 
@@ -79,7 +81,7 @@ Next is step 2 in docs/ROADMAP.md: artist applications.
 
 1. NameStep — display_name_set is false. The only thing reachable: the name generated at sign-up is derived from the email address and must never be shown.
 2. TasteStep — a name, but intents is empty. Three sections, one required: intents (1 to 4, what the gate reads), genres (optional, no cap beyond the schema's 7) and the three pinned songs (optional). Replaced IntentStep, which only asked for intents.
-3. PhotoStep — ?step=photo is on the URL and the first two are done. One optional photo, Continue (needs a photo) and Skip (does not), both landing on /feed.
+3. PhotoStep — ?step=photo is on the URL and the first two are done. One optional photo, written to SLOT 1 through set_photo_slot() like any other, with the same inline visibility control the grid uses. Continue (needs a photo) and Skip (does not), both landing on /feed.
 4. The profile itself.
 
 What TasteStep holds locally and what writes as you go is not uniform, and the reason is specific. Intents HAVE to be local: they are what the gate reads, so a per-tap write would make the array non-empty on the first tap, the page would re-render into state 4, and the screen would vanish mid-choice. Genres ride along because they sit on the same row, so one UPDATE covers both. Pinned songs do NOT — they are rows in another table with their own tested path, and nothing about them touches the gate, so PinnedSongs is reused as-is and writes per song.
@@ -93,6 +95,20 @@ All six review revisions are now in. Revision 5 (cache referral_link_status 30 s
 Accepted in the 2026-11-11 pass, all in the SQL: A get_limits() manager-readable; B create_campaign_link() falls back to campaign_default_max_joins; C the daily cap counts a half-open range via lagos_day_start() so profiles_created_at_idx stays usable; D redeem_referral() and accept_terms() REJECT a terms version that is not app_settings.terms_version (P0030), because the slug and consent flags travel through auth user_metadata that anyone with the public anon key can write; E referral_links.updated_by and .updated_at as the accountability record, with the three write functions returning a narrowed seven-column row and list_links returning updated_at but never updated_by.
 
 Error codes added by this work: P0030 terms_version_mismatch, P0031 not_a_member, P0032 invalid_terms_version, P0033 slug_reserved, P0034 settings_missing.
+
+## Profile photos: six slots (0022, 0023)
+A photo is a row in profile_photos, not a column on profiles. Six slots, `position` 1 to 6, each with its own visibility: everyone, matches or hidden, defaulting to EVERYONE.
+
+- The table has NO client grants at all. Four SECURITY DEFINER functions are the only doors: my_photos(), set_photo_slot(position, photo_id), clear_photo_slot(position), set_photo_visibility(position, visibility).
+- The storage key is a GENERATED column, `<user_id>/<photo_id>.webp`. A client sends the photo's uuid and never a path, so an object belonging to somebody else cannot be recorded even deliberately.
+- Deleting leaves a hole. Nothing shifts up: slot 2 stays slot 2.
+- Slot 1 is the main photo — the one the artist page reads. Nothing in the database enforces that; it is just the first one. An artist may set it to anything, and artist_photo_path() then returns null and the page shows their initial.
+- The visibility control is INLINE under every slot, reading "Visible to: Everyone — change" and tapping to cycle. It must never move into a menu: the default is permissive, and the setting being visible at the moment the photo is added is what makes that default fair.
+- A replacement does not inherit the old setting — it is a new row, so it starts at the default. Test 11 asserts this.
+
+App surfaces: PhotoGrid (a server component, and the single place the storage path is dropped), PhotoSlotCard, VisibilityControl, and PhotoStep for slot 1 during onboarding. IdentityCard shows slot 1 and no longer edits it: one screen, one uploader.
+
+Still on the old model and deliberately untouched: profiles.photo_path and profiles.photo_visibility (still selected, still in the schema contract, read by nothing) and 0013's set_my_photo/clear_my_photo (called by nothing). A later drop migration removes the columns, those two functions, the `PhotoVisibility` type and the contract entries together, as one coherent change.
 
 ## Build and deploy notes
 - `npm run build` passes (2026-11-11, Next 16.4.3 with Turbopack). It had never been run before that day.

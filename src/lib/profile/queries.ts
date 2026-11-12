@@ -63,10 +63,6 @@ export type ProfilePageResult =
   | { status: "no-profile" }
   | { status: "error"; table: string; error: DbError };
 
-export type PhotoVisibilityResult =
-  | { status: "ok"; value: PhotoVisibility }
-  | { status: "error"; table: string; error: DbError };
-
 function toDbError(error: {
   code?: string | null;
   message?: string;
@@ -154,33 +150,4 @@ export async function getProfilePageData(): Promise<ProfilePageResult> {
       isArtist: Boolean(artistResult.data),
     },
   };
-}
-
-/** Settings only needs the current value for its row. */
-export async function getPhotoVisibility(): Promise<PhotoVisibilityResult> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) return { status: "ok", value: "matches" };
-
-  const { data, error } = await supabase
-    .from("profiles")
-    .select(selectList("profiles"))
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (error) {
-    return {
-      status: "error",
-      table: "profiles",
-      error: logAndWrap("profiles", error),
-    };
-  }
-
-  const value = (data as { photo_visibility?: string } | null)?.photo_visibility;
-
-  return { status: "ok", value: value === "everyone" ? "everyone" : "matches" };
 }
