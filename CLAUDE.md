@@ -2,7 +2,7 @@
 
 "Ohun" is a working name. A mobile-first web app for university students (first OAU, Ile-Ife, Nigeria): campus artists upload tracks, members listen, build a taste profile, and get weekly matches with people who share their taste. Closed beta first. The user is the SOLE developer. The cofounder is a "manager" in the app (creates campaign links, approves artist requests) and owns user acquisition.
 
-Read in this order before doing anything: docs/STATUS.md, docs/DECISIONS.md, docs/SECURITY.md, docs/WORKFLOW.md, docs/ROADMAP.md. UI rules: design/README.md and design/tokens.css. If a doc contradicts the repo, trust the repo and tell the user.
+Read in this order before doing anything: docs/STATUS.md, docs/DECISIONS.md, docs/SECURITY.md, docs/WORKFLOW.md, docs/ROADMAP.md, docs/POST_BETA.md. UI rules: design/README.md and design/tokens.css. If a doc contradicts the repo, trust the repo and tell the user.
 
 ## How to work with the user
 - Direct and structured. Honest pushback is wanted. Lead with the uncomfortable truth. Tag claims [Certain] (hard evidence), [Likely] (strong inference), [Guessing] (filling gaps). No flattery, no filler, no "great question".

@@ -119,11 +119,7 @@ export default async function UploadPage({
         />
       </Link>
 
-      <UploadForm
-        userId={data.userId}
-        artistName={data.artistName}
-        publishedCount={data.publishedCount}
-      />
+      <UploadForm userId={data.userId} artistName={data.artistName} />
 
       <YourTracks tracks={data.tracks} />
 

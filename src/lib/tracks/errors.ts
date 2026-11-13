@@ -13,7 +13,7 @@
 
 const PUBLISH_MESSAGES: Record<string, string> = {
   not_an_artist:
-    "You need to be an artist to upload. Ask an admin to add you.",
+    "You need to be an artist to upload. Apply at /become-artist.",
   rights_not_confirmed:
     "Please confirm you made or have permission to share this track.",
   audio_size_invalid:
@@ -33,8 +33,8 @@ const PUBLISH_MESSAGES: Record<string, string> = {
   // decode of the image.
   cover_type_invalid:
     "We couldn't confirm that cover is a WebP image. Try uploading it again.",
-  track_limit_reached:
-    "You already have 5 published tracks. Remove one before publishing another.",
+  // No track_limit_reached. 0026 dropped the trigger that raised it, so the
+  // code is unraisable and P0005 is retired rather than reused.
   path_outside_artist_folder:
     "The file was uploaded to the wrong location. Try again.",
   bad_audio_path:

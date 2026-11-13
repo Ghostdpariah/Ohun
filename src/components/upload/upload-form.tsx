@@ -2,11 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { Upload } from "lucide-react";
-import {
-  MAX_PUBLISHED_TRACKS,
-  MAX_TRACK_TITLE,
-  TRACK_GENRES,
-} from "@/lib/tracks/constants";
+import { MAX_TRACK_TITLE, TRACK_GENRES } from "@/lib/tracks/constants";
 import { uploadAndPublish, type UploadProgress as Progress } from "@/lib/tracks/upload-client";
 import { UploadProgress } from "@/components/upload/upload-progress";
 import { useRouter } from "next/navigation";
@@ -20,8 +16,6 @@ type FormState =
 type UploadFormProps = {
   userId: string;
   artistName: string | null;
-  /** Published tracks the artist already has. The limit is 5. */
-  publishedCount: number;
 };
 
 /**
@@ -35,11 +29,7 @@ type UploadFormProps = {
  * The submit button is disabled while uploading. Upload progress is shown
  * via the UploadProgress component.
  */
-export function UploadForm({
-  userId,
-  artistName,
-  publishedCount,
-}: UploadFormProps) {
+export function UploadForm({ userId, artistName }: UploadFormProps) {
   const [state, setState] = useState<FormState>({ status: "idle" });
   const [title, setTitle] = useState("");
   const [genre, setGenre] = useState<string>("");
@@ -50,15 +40,8 @@ export function UploadForm({
 
   const isUploading = state.status === "uploading";
 
-  // Checked here as well as in the database. enforce_published_track_limit()
-  // is the authority, but by the time it answers the audio and cover are
-  // already in the bucket and have to be deleted again. Refusing before the
-  // first byte is uploaded costs nothing and leaves no orphans.
-  const limitReached = publishedCount >= MAX_PUBLISHED_TRACKS;
-
   const canSubmit =
     !isUploading &&
-    !limitReached &&
     title.trim().length > 0 &&
     title.trim().length <= MAX_TRACK_TITLE &&
     genre !== "" &&
@@ -69,7 +52,7 @@ export function UploadForm({
     async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
 
-      if (!canSubmit || !audioFile || limitReached) return;
+      if (!canSubmit || !audioFile) return;
 
       setState({
         status: "uploading",
@@ -98,7 +81,7 @@ export function UploadForm({
         setState({ status: "error", message: result.error });
       }
     },
-    [canSubmit, audioFile, title, genre, coverFile, rightsConfirmed, userId, router, limitReached],
+    [canSubmit, audioFile, title, genre, coverFile, rightsConfirmed, userId, router],
   );
 
   if (state.status === "success") {
@@ -146,18 +129,6 @@ export function UploadForm({
         >
           <p className="text-[13px] leading-[1.45] text-danger">
             {state.message}
-          </p>
-        </div>
-      ) : null}
-
-      {limitReached ? (
-        <div
-          role="alert"
-          className="rounded-input border border-border bg-surface-1 px-4 py-3"
-        >
-          <p className="text-[13px] leading-[1.45] text-text">
-            You already have {MAX_PUBLISHED_TRACKS} published tracks, which is
-            the limit. Remove one below before publishing another.
           </p>
         </div>
       ) : null}
@@ -301,11 +272,7 @@ export function UploadForm({
         className="flex h-[var(--h-button-lg)] w-full items-center justify-center gap-2 rounded-button bg-accent-fill text-sm font-extrabold text-on-accent disabled:opacity-50"
       >
         <Upload aria-hidden="true" size={18} strokeWidth={2} />
-        {isUploading
-          ? "Uploading…"
-          : limitReached
-            ? "Track limit reached"
-            : "Publish track"}
+        {isUploading ? "Uploading…" : "Publish track"}
       </button>
 
       <p className="text-center text-[12px] text-muted">

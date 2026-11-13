@@ -356,16 +356,26 @@ select public._probe(
 );
 
 -- ---------------------------------------------------------------------------
--- 3. The sixth published track is rejected
+-- 3. A sixth published track is accepted
+--
+-- This case is INVERTED from what it asserted before 0026, and kept rather
+-- than deleted on purpose. The cap used to live in a trigger on public.tracks
+-- (tracks_published_limit_trg -> enforce_published_track_limit), which raised
+-- track_limit_reached / P0005 on the sixth. 0026 drops both.
+--
+-- A deleted case would prove nothing. This one still writes the sixth row and
+-- now expects it to land, so the file fails if the trigger is ever restored —
+-- which is the property worth testing once a rule is removed deliberately.
 -- ---------------------------------------------------------------------------
 set local request.jwt.claims =
   '{"sub":"aaaa1111-0000-0000-0000-000000000001","role":"authenticated"}';
 
 -- Deliberately no `set local role authenticated` here. That role cannot insert
--- into public.tracks at all, so the statement would stop at 42501 before the
--- trigger ran. As the owner it reaches enforce_published_track_limit(), which
--- is the enforcement this case is about — and owner privileges are exactly what
--- publish_track() runs with internally, since it is SECURITY DEFINER.
+-- into public.tracks at all, so the statement would stop at 42501 and record a
+-- privilege error instead of the answer this case is about. As the owner the
+-- insert reaches the table's own rules — which, after 0026, no longer include
+-- a count — and owner privileges are exactly what publish_track() runs with
+-- internally, since it is SECURITY DEFINER.
 reset role;
 
 select public._probe(
@@ -390,8 +400,9 @@ select public._probe(
 -- A by the previous section, and claims are transaction-scoped, so the old
 -- "from the previous block's role switch" assumption ran this as A: the call
 -- matched A's own row, removed it, and returned normally. That failed this
--- assertion and silently took one of the five published tracks that cases 7
--- and 12 count.
+-- assertion and silently took one of the six published tracks that cases 7
+-- and 12 count (five from the fixture, plus the sixth that section 3 now
+-- publishes).
 -- ---------------------------------------------------------------------------
 set local request.jwt.claims =
   '{"sub":"bbbb2222-0000-0000-0000-000000000002","role":"authenticated"}';
@@ -570,12 +581,13 @@ select is(
   'the path constraint rejects another artist''s folder even on a direct insert'
 );
 
--- track_limit_reached
+-- No track cap any more: 0026 dropped tracks_published_limit_trg and
+-- enforce_published_track_limit(), so P0005 is unraisable and retired.
 insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'sixth_track'),
-  'P0005',
-  'a sixth published track is rejected'
+  'ok',
+  'a sixth published track is accepted now the cap is gone'
 );
 
 -- no row matched -> track_not_found
@@ -596,8 +608,8 @@ select is(
 insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'a_still_published'),
-  '5',
-  'the other artist''s track is still published after a refused removal'
+  '6',
+  'the other artist''s tracks are still published after a refused removal'
 );
 
 insert into _tap (line)
@@ -629,15 +641,17 @@ select is(
   'a genuinely different artist name is accepted'
 );
 
--- The limit trigger must not have leaked a row through its RAISE.
+-- Five from the fixture plus the sixth from case 3. Before 0026 this asserted
+-- 5, proving the RAISE had not leaked a row through; it now asserts 6, proving
+-- the row the cap used to refuse is really in the table.
 insert into _tap (line)
 select is(
   (select count(*)::int
      from public.tracks
     where artist_id = 'aaaa1111-0000-0000-0000-000000000001'
       and status = 'published'),
-  5,
-  'exactly five published tracks exist after the rejected sixth'
+  6,
+  'six published tracks exist, which the old cap would have refused'
 );
 
 insert into _tap (line)

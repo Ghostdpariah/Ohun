@@ -28,7 +28,7 @@ export function approvalEmail(artistName: string, uploadUrl: string): Email {
       "",
       `Upload your first track: ${uploadUrl}`,
       "",
-      "Five tracks each, up to 10 MB a track. You also have a page people can follow, and a link of your own to share.",
+      "Up to 10 MB a track. You also have a page people can follow, and a link of your own to share.",
       "",
       "If somebody tells us a track is not yours, we take it down and ask you about it.",
       "",

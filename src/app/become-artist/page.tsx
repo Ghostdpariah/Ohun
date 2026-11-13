@@ -83,7 +83,7 @@ export default async function BecomeArtistPage() {
           <h2 className="text-lg font-extrabold">You are an artist</h2>
           <p className="mt-1.5 text-[13px] leading-[1.5] text-muted">
             You can upload tracks, and you have an artist page people can
-            follow. Five tracks each, up to 10 MB a track.
+            follow. Up to 10 MB a track.
           </p>
 
           <Button asChild size="lg" className="mt-5 w-full">

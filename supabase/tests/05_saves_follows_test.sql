@@ -27,11 +27,11 @@
 --   * the 500-save and 200-follow limits refuse the row after the ceiling.
 --
 -- Fixtures: 500 and 200 are the real numbers from 0011, so exercising them
--- needs real rows. The 501 filler tracks are bulk-inserted with the
--- published-track limit trigger disabled for the duration of the fixture —
--- 501 tracks for one artist is not what this file is about. It is re-enabled
--- before any assertion runs, so nothing below is tested against a modified
--- table.
+-- needs real rows. The 501 filler tracks insert straight in. Before 0026 this
+-- fixture had to disable tracks_published_limit_trg around the bulk insert and
+-- re-enable it afterwards, because 501 tracks for one artist hit the cap of
+-- five; 0026 dropped that trigger, so the two ALTER TABLE statements are gone
+-- and the fixture no longer modifies the table it then asserts against.
 --
 -- Deletes are asserted by counting the row afterwards, as the owner, and NOT
 -- by what DELETE returned. A DELETE that RLS filters to nothing still succeeds
@@ -122,8 +122,6 @@ select
 from generate_series(1, 201) as n;
 
 -- 501 published tracks for A, plus one removed one.
-alter table public.tracks disable trigger tracks_published_limit_trg;
-
 insert into public.tracks (
   artist_id, title, genre, audio_path, size_bytes, rights_confirmed_at, status
 )
@@ -155,8 +153,6 @@ values (
   now(),
   'removed'
 );
-
-alter table public.tracks enable trigger tracks_published_limit_trg;
 
 -- ---------------------------------------------------------------------------
 -- Probe harness, same shape as 03 and 04.

@@ -31,4 +31,4 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 - Deleting a photo leaves its slot empty. Nothing shifts up, so slot 2 stays slot 2.
 - Slot 1 is the primary — the nav avatar and the artist page. An artist may restrict it like any other; the artist page then shows their initial.
 - Mini-player persists across Feed, Chart, Matches and Profile.
-- Audio: artists upload their own tracks, compressed for playback. Max 5 tracks per artist.
+- Audio: artists upload their own tracks, compressed for playback. No cap on how many — 0026 dropped it. 10 MB a file is the only ceiling, so the "3 of 5 tracks" badge in design/screens/artist-upload-*.html is stale and was never built.

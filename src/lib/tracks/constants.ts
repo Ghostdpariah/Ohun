@@ -34,13 +34,12 @@ export const MAX_COVER_BYTES = 1_048_576; // 1 MB — matches covers bucket limi
  */
 export const MAX_COVER_SOURCE_BYTES = 15_728_640; // 15 MB
 
-/**
- * Published-track limit. Mirrors the `published_count >= 5` test inside
- * public.enforce_published_track_limit() in 0009 — if one changes, change both.
- * The database is the authority; this constant only lets the form refuse
- * before an upload starts.
+/*
+ * There is deliberately no MAX_PUBLISHED_TRACKS. The per-artist cap of five
+ * was dropped in 0026, trigger and function together, so an artist publishes
+ * as many tracks as they like and 10 MB a file is the only ceiling left. See
+ * docs/POST_BETA.md for the rate limit that replaces it at scale.
  */
-export const MAX_PUBLISHED_TRACKS = 5;
 
 /**
  * Save and follow limits. Mirrors enforce_saved_track_limit() and

@@ -46,8 +46,6 @@ export type UploadPageData = {
   isArtist: boolean;
   artistName: string | null;
   tracks: UploadPageTrack[];
-  /** Published tracks only — the number the publish limit is measured against. */
-  publishedCount: number;
   /** From my_follower_count() — a count, never a list. */
   followerCount: number;
 };
@@ -179,7 +177,6 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
         isArtist: false,
         artistName: null,
         tracks: [],
-        publishedCount: 0,
         followerCount: 0,
       },
     };
@@ -209,7 +206,6 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
         isArtist: false,
         artistName: null,
         tracks: [],
-        publishedCount: 0,
         followerCount: 0,
       },
     };
@@ -329,9 +325,6 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
       isArtist: true,
       artistName,
       tracks: withStats,
-      // Counted from the rows just fetched rather than a separate count query:
-      // the list is the artist's whole catalogue, so the two cannot disagree.
-      publishedCount: withStats.filter((t) => t.status === "published").length,
       followerCount: Number(followerResult.data) || 0,
     },
   };
