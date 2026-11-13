@@ -1,4 +1,4 @@
-# Status (as of 2026-11-12)
+# Status (as of 2026-11-13)
 
 ## Built and working (user-tested on localhost)
 - M0 shell, tokens, theme toggle. M1 sign-up and sessions (invite codes, magic link, RLS, rate limits, /auth/confirm token-hash flow, proxy guards).
@@ -11,12 +11,12 @@
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
-0001-0023 are ALL APPLIED to the user's development Supabase project.
+0001-0026 are ALL APPLIED to the user's development Supabase project.
 0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version; 0019 current_terms_version; 0020 widen check_rate_limit's bucket guard AND the signup_attempts CHECK to allow join_ip, join_email, join_miss; 0021 intents vocabulary (open_to_more deleted from existing rows, then profiles_intents_known re-added as friends/jam_partners/events/network/meet_someone, with profiles_intents_max deliberately still 4); 0022 profile_photos (six slots, per-slot visibility, no client grants, can_view_photo/my_photos/set_photo_slot/clear_photo_slot/set_photo_visibility, artist_photo_path rewritten against the new table); 0023 backfill of slot 1 from profiles.photo_path carrying each row's old visibility.
 
 0024 artist_applications + apply_to_be_artist/my_artist_application/my_roles/list_pending_applications/decide_application/set_manager/set_admin/list_managers; 0025 decide_application returns applicant_email. Both APPLIED.
 
-0026 drop_published_track_limit is written and NOT APPLIED. It drops tracks_published_limit_trg and enforce_published_track_limit() from 0009, removing the per-artist cap of five published tracks entirely — the rule was on the table, not inside publish_track(), so there is no second place to check. The app code, the copy and tests 04 and 05 already assume it is gone, so apply it before using /upload: without it a sixth publish fails with P0005 and the app has no message for that code any more. Tests 04 and 05 will BOTH fail against a database that still has the trigger.
+0026 drop_published_track_limit, APPLIED 2026-11-13. It drops tracks_published_limit_trg and enforce_published_track_limit() from 0009, removing the per-artist cap of five published tracks entirely — the rule was on the table, not inside publish_track(), so there was no second place to check. Ran clean in the SQL editor. The catalog check — count the trigger in pg_trigger and the function in pg_proc, both of which must be 0 — was run at the same time and raised nothing, but its two counts were never pasted into the session, so what is recorded here is a clean run rather than a read of the catalog. P0005 is now unraisable and retired. An artist publishes as many tracks as they like; 10 MB a file is the only ceiling left.
 
 The directory holds exactly 0001-0026.
 
@@ -58,7 +58,9 @@ Note that `drop function` matches on the argument list, so a draft carrying DIFF
 0019 and 0020 carry no 42P13 risk: 0019 creates a new function, and 0020 replaces check_rate_limit with the same signature and the same return type.
 
 ## Tests (supabase/tests)
-01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (verified 12/12 ok), 05 saves/follows, 06 plays, 07 avatars, 08 artist_photo_path, 09 referral join and caps (44 assertions), 10 referral admin and roles (50 assertions), 11 profile photos and the check_rate_limit bucket guard (53 assertions, ran 1..53 all ok on 2026-11-12). 09 and 10 are recorded as passing in 72e4afb. The user did not paste every report for 05-08.
+01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (NOT re-run since 0026 — see below), 05 saves/follows (NOT re-run since 0026), 06 plays, 07 avatars, 08 artist_photo_path, 09 referral join and caps (44 assertions), 10 referral admin and roles (50 assertions), 11 profile photos and the check_rate_limit bucket guard (53 assertions, ran 1..53 all ok on 2026-11-12). 09 and 10 are recorded as passing in 72e4afb. The user did not paste every report for 05-08.
+
+04 AND 05 BOTH CHANGED FOR 0026 AND NEITHER HAS BEEN RE-RUN. 04 keeps its sixth-track case and inverts it: `sixth_track` now expects `ok` instead of P0005, and the two counts that follow it — `a_still_published` and the final tally — expect 6 instead of 5, because the row the cap used to refuse now lands. plan(12) is unchanged; a deleted case would have left those two counting 5 against a fixture of 5 and passing while proving nothing. 05 lost the two `alter table public.tracks disable/enable trigger tracks_published_limit_trg` statements around its 501-track fixture; against a database that still had the trigger, 05 would abort on the sixth insert rather than report a failed assertion, which is the signature to look for if 0026 ever gets rolled back.
 
 11 NEVER DELETES FROM storage.objects. Supabase's protect_delete trigger refuses a direct DELETE from any client ("Use the Storage API instead", 42501), which is why the fixture insert ends `on conflict do nothing` and the transaction is the only cleanup. The first run of 11 failed on exactly that, in a cleanup delete copied out of habit from the auth.users pattern in 04-10. Any new test that touches storage inherits this rule.
 
