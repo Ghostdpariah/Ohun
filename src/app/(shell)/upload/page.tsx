@@ -5,6 +5,7 @@ import { InviteFansCard } from "@/components/upload/invite-fans-card";
 import { NotArtistPage } from "@/components/upload/not-artist";
 import { UploadForm } from "@/components/upload/upload-form";
 import { YourTracks } from "@/components/upload/your-tracks";
+import { cachedMyRoles } from "@/lib/artists/applications";
 import { getUploadPageData } from "@/lib/tracks/queries";
 import { UPLOAD_ERROR_MESSAGES, isUploadErrorCode } from "@/lib/tracks/errors";
 
@@ -24,8 +25,24 @@ export default async function UploadPage({
 
   const { data } = result;
 
+  /*
+    Only on this branch, and only after isArtist is known to be false: an
+    artist reaching their own studio should not pay for a question about an
+    application they do not have. cachedMyRoles() is request-scoped, so it
+    costs one RPC here and nothing anywhere else in the render.
+
+    A failed read degrades to null, which NotArtistPage draws as "here is the
+    way in" — the same screen somebody who has never applied gets. Taking the
+    page down over it would remove the only signpost this person has.
+  */
   if (!data.isArtist) {
-    return <NotArtistPage />;
+    const roles = await cachedMyRoles();
+
+    return (
+      <NotArtistPage
+        status={roles.status === "ok" ? roles.data.applicationStatus : null}
+      />
+    );
   }
 
   // A fixed code, looked up in one map. An unknown code renders nothing —

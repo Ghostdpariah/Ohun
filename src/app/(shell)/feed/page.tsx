@@ -102,8 +102,16 @@ export default async function FeedPage({
 
       <SaveErrorBanner />
 
-      {/* Upload link for artists — visible to everyone, the upload page
-          explains the artist requirement to non-artists. */}
+      {/*
+        Visible to everyone, artist or not, and deliberately so: this is how
+        somebody finds out they can become one. /upload sends a non-artist to
+        /become-artist rather than turning them away, which is what makes
+        showing the button to them honest — before that screen existed it was
+        a dead end, and for a while after it existed it was a dead end that
+        told people to go and find an admin.
+
+        Hiding it for non-artists would hide the path along with the button.
+      */}
       <div className="px-5 pb-1 pt-2">
         <Link
           href="/upload"
