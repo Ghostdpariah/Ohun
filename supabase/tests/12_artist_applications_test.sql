@@ -1,4 +1,8 @@
--- pgTAP: artist applications and the team roster (0024).
+-- pgTAP: artist applications and the team roster (0024, 0025).
+--
+-- RUN THIS AFTER 0025, not before. Three assertions cover decide_application()
+-- returning the applicant's address, which 0025 adds; against 0024 alone they
+-- fail with 42703 (no such column) and the other 55 still pass.
 --
 -- Paste this between "begin;" and nothing else — there is no rollback line:
 --
@@ -53,7 +57,7 @@ create temp table _tap (n serial, line text);
 
 set search_path = public, extensions;
 
-select plan(55);
+select plan(58);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -632,6 +636,40 @@ select public._probe('decide_name_taken', $sql$
     (select f.v::uuid from public._fixture f where f.k = 'app_T12 Three'), true)
 $sql$);
 
+-- A decline is not the end of it. The partial index only covers PENDING rows,
+-- so the declined one stays as the record and a new one can be opened.
+reset role;
+set local request.jwt.claims =
+  '{"role":"authenticated","sub":"12a22222-0000-0000-0000-000000000002"}';
+set local role authenticated;
+
+select public._probe('reapply_after_decline',
+  $sql$ select public.apply_to_be_artist('T12 Two Again', true) $sql$);
+
+-- ---------------------------------------------------------------------------
+-- 0025: the applicant's address comes back WITH the decision, on both paths.
+--
+-- This is the only place an applicant's address is readable. The id comes from
+-- list_pending_applications(), which still carries no address of its own —
+-- that separation is the point, so both halves are exercised here.
+-- ---------------------------------------------------------------------------
+reset role;
+set local request.jwt.claims =
+  '{"role":"authenticated","sub":"12a44444-0000-0000-0000-000000000004"}';
+set local role authenticated;
+
+select public._probe_value('decide_approve_email', $sql$
+  select d.applicant_email from public.decide_application(
+    (select r.id from public.list_pending_applications() r
+      where r.artist_name = 'T12 Two Again'), true) d
+$sql$);
+
+select public._probe_value('decide_decline_email', $sql$
+  select d.applicant_email from public.decide_application(
+    (select r.id from public.list_pending_applications() r
+      where r.artist_name = 'Spare Fixture'), false) d
+$sql$);
+
 -- ===========================================================================
 -- 8. set_manager() and set_admin()
 -- ===========================================================================
@@ -775,6 +813,9 @@ insert into _tap (line) select is((select outcome from public._role_probe where 
 insert into _tap (line) select is((select outcome from public._role_probe where case_name = 'decide_again'), 'P0041', 'a decided application cannot be decided twice');
 insert into _tap (line) select is((select outcome from public._role_probe where case_name = 'decide_own_admin_ok'), 'approved', 'an admin MAY decide their own');
 insert into _tap (line) select is((select outcome from public._role_probe where case_name = 'decide_name_taken'), 'P0042', 'a name taken since the application was made is caught at the decision');
+insert into _tap (line) select is((select outcome from public._role_probe where case_name = 'reapply_after_decline'), 'ok', 'a declined applicant may open a new application');
+insert into _tap (line) select is((select outcome from public._role_probe where case_name = 'decide_approve_email'), 't12.second@example.edu', '0025: approving returns the APPLICANT''S address, not the decider''s');
+insert into _tap (line) select is((select outcome from public._role_probe where case_name = 'decide_decline_email'), 't12.spare@example.edu', 'and declining returns it too, because both outcomes get an email');
 
 -- 8. set_manager() and set_admin()
 insert into _tap (line) select is((select outcome from public._role_probe where case_name = 'set_manager_member_refused'), 'P0027', 'a member cannot change roles');
