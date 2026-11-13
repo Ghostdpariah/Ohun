@@ -8,3 +8,27 @@ reason written down.
 ## Must have by scale
 
 - Per-artist upload rate limit (e.g. 10 uploads/hour) — the count cap was removed in beta; a rate limit on the upload path is the real abuse control at scale.
+
+## Should have for growth and retention
+
+- **M6 analytics dashboard** (play counts per track, listeners by time, cohort retention). Already roadmapped.
+- **campus_counts() for /admin/links top panel** — the progress bars the design asked for but we couldn't honestly build without a new SECURITY DEFINER function.
+- **Photo reordering in the grid** — drag or arrow buttons. Not critical but asked-for.
+- **Public artist pages** (visible to non-members as a growth funnel). Currently gated by is_member(). Opens a real decision about who sees what.
+- **In-app chat** to replace the WhatsApp/Instagram handoff after mutual match. Bigger scope — moderation, reporting, abuse — but keeps users in-app.
+
+## Scale infrastructure (trigger: 10K+ users or egress bill)
+
+- **Cloudinary as CDN pull-through** (not primary storage — keep Supabase for RLS). The 1-day hedge for when egress becomes a real problem.
+- **Multi-campus data partitioning** if the "scale to other universities" plan lands. Decide: shared tenant with campus_id column, or separate Supabase project per campus.
+
+## Cleanup deferred by design
+
+- **Drop migration for profiles.photo_path, profiles.photo_visibility, set_my_photo, clear_my_photo, PhotoVisibility type.** After a week of real usage, when nothing is still calling them.
+- **Stale design screens** (profile-*.html now stale on photos and intents, artist-upload-*.html stale on the dropped track cap). Rebuild as components or delete.
+
+## Could have (polish)
+
+- **Accessibility pass** — WCAG review, screen reader testing.
+- **SEO basics** for public pages (artist pages, when they exist for non-members).
+- **Multi-language support** — Nigerian languages + English.
