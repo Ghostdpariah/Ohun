@@ -37,6 +37,31 @@ export function approvalEmail(artistName: string, uploadUrl: string): Email {
   };
 }
 
+/**
+ * The only message here that goes to US rather than to a member.
+ *
+ * It carries the artist name and nothing about the person behind it. The
+ * queue is where a decision gets made and it shows the applicant's display
+ * name there; an email sitting in an inbox does not need to.
+ */
+export function applicationNoticeEmail(
+  artistName: string,
+  queueUrl: string,
+): Email {
+  return {
+    subject: `New artist application: ${artistName}`,
+    text: [
+      `Somebody applied to be an artist on Ohun, as ${artistName}.`,
+      "",
+      `Approve or decline: ${queueUrl}`,
+      "",
+      "Whoever gets there first decides — the queue only shows what is still open.",
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}
+
 export function declineEmail(artistName: string): Email {
   return {
     subject: "About your Ohun artist application",

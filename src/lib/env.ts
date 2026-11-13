@@ -99,6 +99,23 @@ export function isEmailConfigured(): boolean {
 }
 
 /**
+ * Where to tell somebody an artist application has arrived.
+ *
+ * One address, not "every manager": list_managers() is admin-only, and the
+ * action that would send this runs as the APPLICANT, who cannot read it. For
+ * a two-person team a fixed address is the honest shape anyway — the queue at
+ * /admin/artist-requests is the real list, and this is only the nudge towards
+ * it.
+ *
+ * Null when unset, and the caller then sends nothing. An application that
+ * arrives with no address configured is still filed; nobody is told, which is
+ * exactly what happens today without this.
+ */
+export function applicationsNotifyEmail(): string | null {
+  return process.env.APPLICATIONS_NOTIFY_EMAIL || null;
+}
+
+/**
  * Server-only pepper for rate-limit pseudonymisation.
  *
  * Deliberately NOT prefixed NEXT_PUBLIC_: this value must never be inlined
