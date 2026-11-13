@@ -1,9 +1,9 @@
 /**
  * Every referral failure, in one place.
  *
- * The functions in 0016-0019 raise named exceptions, and PostgREST hands the
- * name back as `error.message`. This module is the only place those names
- * become words a person reads. Pages and actions import from here; none of
+ * The functions in 0016-0019 and 0024 raise named exceptions, and PostgREST
+ * hands the name back as `error.message`. This module is the only place those
+ * names become words a person reads. Pages and actions import from here; none of
  * them writes its own copy, so the same refusal cannot read two different ways
  * on two screens.
  *
@@ -104,6 +104,49 @@ export const REFERRAL_ERRORS = {
   invalid_terms_version: {
     title: "Check the version",
     body: "A version is 1 to 40 characters and cannot be blank.",
+  },
+
+  // ---- 0024, artist applications and the team roster ----------------------
+  //
+  // consent_required, not_a_member, manager_only, admin_only and
+  // not_authenticated are REUSED from the blocks above rather than restated:
+  // 0024 raises the same names for the same reasons, and a second copy of
+  // "that is an admin action" is how the two drift apart.
+  already_artist: {
+    title: "You are already an artist",
+    body: "Your artist page and upload screen are in Settings under Your music.",
+  },
+  application_pending: {
+    title: "We are still looking at your last one",
+    body: "You can only have one application open at a time. We will tell you either way.",
+  },
+  application_not_open: {
+    title: "That one has been decided",
+    body: "Somebody may have got to it first. Reload the list to see what is left.",
+  },
+  artist_name_taken: {
+    title: "That name is taken",
+    body: "Another artist on campus is already using it. Pick something else — it does not have to be your real name.",
+  },
+  own_application: {
+    title: "You cannot decide your own",
+    body: "Ask another manager, or an admin, to look at it.",
+  },
+  last_admin: {
+    title: "Somebody has to be an admin",
+    body: "Make somebody else an admin first, then come back and remove this one.",
+  },
+  no_such_member: {
+    title: "Nobody here has that address",
+    body: "They need to have joined and signed in at least once. Check the spelling, or ask them which address they used.",
+  },
+  invalid_name: {
+    title: "Check the name",
+    body: "An artist name is 1 to 40 characters and cannot be blank.",
+  },
+  invalid_email: {
+    title: "Check the address",
+    body: "That does not look like an email address.",
   },
 
   // ---- 0019 ---------------------------------------------------------------
