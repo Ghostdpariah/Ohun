@@ -45,6 +45,30 @@ export const DECIDE_FIELDS = {
   approved: "approved",
 } as const;
 
+/**
+ * What the decide action writes to ?done= and the queue reads back.
+ *
+ * It lives here rather than beside the action for a mechanical reason: a
+ * "use server" module may only export async functions, so a type guard in
+ * actions.ts is a build error, not a style choice. The right home is next to
+ * DECIDE_FIELDS anyway — both are the vocabulary the queue page and its
+ * action use to talk to each other, one in a form payload and one in a URL.
+ *
+ * The array is deliberately not exported: nothing iterates these the way a
+ * form iterates TEAM_ROLES. It is here so the set is named once instead of
+ * twice inside the guard.
+ */
+const DECISION_OUTCOMES = ["approved", "declined"] as const;
+
+export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
+
+export function isDecisionOutcome(value: unknown): value is DecisionOutcome {
+  return (
+    typeof value === "string" &&
+    (DECISION_OUTCOMES as readonly string[]).includes(value)
+  );
+}
+
 export const TEAM_FIELDS = {
   email: "email",
   role: "role",

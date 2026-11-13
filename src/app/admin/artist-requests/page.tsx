@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { AdminFrame, AdminRefusal } from "@/components/admin/admin-frame";
 import { ApplicationRow } from "@/components/admin/application-row";
 import { DatabaseError } from "@/components/database-error";
-import { isDecisionOutcome } from "@/app/admin/artist-requests/actions";
 import { listPendingApplications } from "@/lib/artists/admin";
+import { isDecisionOutcome } from "@/lib/artists/constants";
 import { cachedIsManager } from "@/lib/referrals/queries";
 import { timeAgo } from "@/lib/time";
 

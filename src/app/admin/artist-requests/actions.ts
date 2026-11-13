@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { decideApplication, type Decision } from "@/lib/artists/admin";
-import { DECIDE_FIELDS } from "@/lib/artists/constants";
+import { DECIDE_FIELDS, type DecisionOutcome } from "@/lib/artists/constants";
 import { approvalEmail, declineEmail } from "@/lib/email/templates";
 import { sendEmail } from "@/lib/email/send";
 import { siteUrl } from "@/lib/env";
@@ -33,6 +33,11 @@ import { REFERRAL_ERRORS, referralMessage } from "@/lib/referrals/messages";
  * nothing from it is echoed: docs/SECURITY.md's rule about never showing free
  * text from a URL applies to a confirmation exactly as it does to an error.
  *
+ * DecisionOutcome is that set, and it lives in @/lib/artists/constants because
+ * a "use server" module may only export async functions. Typing the value
+ * written below against it is what keeps this half and the reader in step now
+ * that they are no longer in the same file.
+ *
  * &mail=0 rides along when the applicant could not be told, for the same
  * reason: the manager is the only person who can pass the message on instead,
  * and they can only do that if they know the email did not go.
@@ -43,12 +48,6 @@ export type DecideState =
   | { status: "error"; title: string; message: string };
 
 const PATH = "/admin/artist-requests";
-
-export type DecisionOutcome = "approved" | "declined";
-
-export function isDecisionOutcome(value: unknown): value is DecisionOutcome {
-  return value === "approved" || value === "declined";
-}
 
 function refuse(key: keyof typeof REFERRAL_ERRORS): DecideState {
   return {
@@ -128,10 +127,13 @@ export async function decide(
   // After the decision, never before it, and it cannot undo one.
   const mailed = result.data ? await notify(approved, result.data) : false;
 
+  // Annotated, not inferred: this is the one place the queue's ?done= value is
+  // produced, and the annotation makes a typo here a type error rather than a
+  // confirmation the page silently ignores.
+  const outcome: DecisionOutcome = approved ? "approved" : "declined";
+
   // Last statement, in no try block: redirect() works by throwing. Both
   // parameters are closed sets and neither is echoed — the page turns them
   // into fixed sentences.
-  redirect(
-    `${PATH}?done=${approved ? "approved" : "declined"}${mailed ? "" : "&mail=0"}`,
-  );
+  redirect(`${PATH}?done=${outcome}${mailed ? "" : "&mail=0"}`);
 }
