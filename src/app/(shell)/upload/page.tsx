@@ -1,4 +1,4 @@
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { DatabaseError } from "@/components/database-error";
 import { InviteFansCard } from "@/components/upload/invite-fans-card";
@@ -83,12 +83,41 @@ export default async function UploadPage({
         </div>
       ) : null}
 
-      {data.artistName ? (
-        <p className="mb-4 text-sm text-muted">
-          Publishing as{" "}
-          <span className="font-bold text-text">{data.artistName}</span>
-        </p>
-      ) : null}
+      {/*
+        The only way an artist can reach their own page.
+        /artists/[id] is linked from feed rows, the feed hero and Now Playing,
+        and all three point at whoever made the track you are looking at — so
+        before this, an artist could only get to their own page by finding one
+        of their own tracks in the feed, and an artist with nothing published
+        could not get there at all.
+
+        artists.id IS profiles.id (0009), so the caller's own user id is the
+        route. The link does not depend on artistName: a name makes the row
+        say more, but the way to the page should not disappear with it.
+      */}
+      <Link
+        href={`/artists/${data.userId}`}
+        className="mb-4 flex items-center gap-3 rounded-input bg-surface-1 px-4 py-3 transition-colors hover:bg-surface-2"
+      >
+        <span className="min-w-0 flex-1 text-sm text-muted">
+          {data.artistName ? (
+            <>
+              Publishing as{" "}
+              <span className="font-bold text-text">{data.artistName}</span>
+            </>
+          ) : (
+            "Your artist page"
+          )}
+        </span>
+        <span className="shrink-0 text-[13px] font-bold text-accent-text">
+          See your page
+        </span>
+        <ChevronRight
+          aria-hidden="true"
+          size={18}
+          className="shrink-0 text-muted"
+        />
+      </Link>
 
       <UploadForm
         userId={data.userId}
