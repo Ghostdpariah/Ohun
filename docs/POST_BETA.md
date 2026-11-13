@@ -8,6 +8,7 @@ reason written down.
 ## Must have by scale
 
 - Per-artist upload rate limit (e.g. 10 uploads/hour) — the count cap was removed in beta; a rate limit on the upload path is the real abuse control at scale.
+- **Photo verification and verified badge.** AI pose-matching (external service like Microsoft Face API, or self-hosted) with a verification flow, stored verification state, and a dispute path. Combats impersonation at scale. No badge ships without actual verification — a badge that means nothing is theater. Trigger: when impersonation complaints or catfishing reports start appearing in /admin.
 
 ## Should have for growth and retention
 
@@ -16,6 +17,7 @@ reason written down.
 - **Photo reordering in the grid** — drag or arrow buttons. Not critical but asked-for.
 - **Public artist pages** (visible to non-members as a growth funnel). Currently gated by is_member(). Opens a real decision about who sees what.
 - **In-app chat** to replace the WhatsApp/Instagram handoff after mutual match. Bigger scope — moderation, reporting, abuse — but keeps users in-app.
+- **M4 beyond top-50 (infinite scroll of eligible matches).** Beta caps the visible stack at 50 ranked by score to prevent Tinder-style decision fatigue. If engagement is good but match quality drops, revisit the cap — the cost is just a code change. Trigger: review after 4 weeks of beta data.
 
 ## Scale infrastructure (trigger: 10K+ users or egress bill)
 
