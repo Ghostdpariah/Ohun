@@ -69,6 +69,36 @@ export function siteUrl(): string {
 }
 
 /**
+ * Transactional email, server-side.
+ *
+ * Both are server-only and must never be prefixed NEXT_PUBLIC_: the key would
+ * be inlined into the browser bundle and anybody could send mail from our
+ * domain.
+ *
+ * This is NOT the same configuration as the magic links. Those are sent by
+ * Supabase through its own SMTP settings, which the app never sees; these go
+ * from the app straight to Resend's HTTP API. The same provider and the same
+ * sending domain, two separate credentials.
+ *
+ * Returns null rather than throwing, and that is deliberate. The one caller
+ * sends mail AFTER a decision has already been written to the database. A
+ * missing key must degrade to "decided, not emailed" — never to an exception
+ * that loses the decision the manager just made.
+ */
+export function emailEnv(): { apiKey: string; from: string } | null {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+
+  if (!apiKey || !from) return null;
+
+  return { apiKey, from };
+}
+
+export function isEmailConfigured(): boolean {
+  return emailEnv() !== null;
+}
+
+/**
  * Server-only pepper for rate-limit pseudonymisation.
  *
  * Deliberately NOT prefixed NEXT_PUBLIC_: this value must never be inlined

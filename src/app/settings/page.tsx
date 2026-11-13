@@ -6,6 +6,12 @@ import { cachedMyRoles } from "@/lib/artists/applications";
 
 type Row = { label: string; value?: string; href?: string };
 
+/** Every manager sees both. Team is admin-only and is added beside them. */
+const MANAGER_ROWS: Row[] = [
+  { label: "Manage invite links", href: "/admin/links" },
+  { label: "Artist requests", href: "/admin/artist-requests" },
+];
+
 // Both were inert placeholders until /terms and /privacy existed.
 const ABOUT_ROWS: Row[] = [
   { label: "Terms", href: "/terms" },
@@ -46,11 +52,9 @@ export default async function SettingsPage() {
   /*
     One call for every role-dependent row on this screen. my_roles() (0024)
     answers is_artist, is_manager, is_admin and the application status in a
-    single row, which is why it exists: this page reads three of the four to
-    draw two rows, and would otherwise have asked three times. It replaced
-    cachedIsManager() here, which answered one of them.
-
-    The fourth, is_admin, is read by the commit that adds the Team row.
+    single row, which is why it exists: this page reads all four of them to
+    draw up to four rows, and would otherwise have asked four times. It
+    replaced cachedIsManager() here, which answered one of them.
 
     Through the request-scoped cached form, so anything else on the page that
     gates on the same answer costs no second RPC.
@@ -70,6 +74,7 @@ export default async function SettingsPage() {
   const known = roles.status === "ok";
   const isArtist = known && roles.data.isArtist;
   const isManager = known && roles.data.isManager;
+  const isAdmin = known && roles.data.isAdmin;
   const applicationStatus = known ? roles.data.applicationStatus : null;
 
   /*
@@ -127,15 +132,6 @@ export default async function SettingsPage() {
 
       <h2 className="mb-1 mt-7 text-lg font-extrabold">Your link</h2>
       <SettingsRow label="Invite friends" href="/invite" />
-      {/*
-        Still here rather than under a "Managing" heading of its own. That
-        heading arrives with the two rows that need it — Artist requests and
-        Team — in the commit that adds those screens, because one manager row
-        belongs beside your own link and three do not.
-      */}
-      {isManager ? (
-        <SettingsRow label="Manage invite links" href="/admin/links" />
-      ) : null}
 
       {/*
         Hidden entirely when my_roles() failed, rather than guessing which of
@@ -146,6 +142,25 @@ export default async function SettingsPage() {
         <>
           <h2 className="mb-1 mt-7 text-lg font-extrabold">Your music</h2>
           <SettingsRow {...musicRow} />
+        </>
+      ) : null}
+
+      {/*
+        "Manage invite links" lives here now rather than under "Your link".
+        One manager row belonged beside your own link; three do not, and two of
+        them have nothing to do with links.
+
+        is_manager() is true for an admin as well (0018), so an admin sees
+        these AND Team. That is the intended reading: an admin is a manager
+        with more, not a different kind of person.
+      */}
+      {isManager ? (
+        <>
+          <h2 className="mb-1 mt-7 text-lg font-extrabold">Managing</h2>
+          {MANAGER_ROWS.map((row) => (
+            <SettingsRow key={row.label} {...row} />
+          ))}
+          {isAdmin ? <SettingsRow label="Team" href="/admin/team" /> : null}
         </>
       ) : null}
 

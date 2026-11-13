@@ -39,3 +39,63 @@ export const APPLY_FIELDS = {
   artistName: "artist_name",
   rightsConfirmed: "rights_confirmed",
 } as const;
+
+export const DECIDE_FIELDS = {
+  applicationId: "application_id",
+  approved: "approved",
+} as const;
+
+export const TEAM_FIELDS = {
+  email: "email",
+  role: "role",
+  enabled: "enabled",
+} as const;
+
+export const TEAM_ROLES = ["manager", "admin"] as const;
+
+export type TeamRole = (typeof TEAM_ROLES)[number];
+
+export function isTeamRole(value: unknown): value is TeamRole {
+  return (
+    typeof value === "string" && (TEAM_ROLES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * One row of the manager queue, as list_pending_applications() returns it.
+ *
+ * Declared here rather than beside the query, for the reason AdminLinkRow is:
+ * the rows are rendered by client components and the query module imports
+ * "server-only".
+ *
+ * Note what a row IS and is not. `id` identifies the application, which
+ * decide_application() needs; there is no user id and no email, because a
+ * manager decides whether a NAME may publish and needs neither.
+ */
+export type PendingApplication = {
+  id: string;
+  display_name: string;
+  artist_name: string;
+  created_at: string;
+};
+
+/**
+ * One row of the team roster, as list_managers() returns it.
+ *
+ * The email is here because set_manager() and set_admin() are keyed by it and
+ * two members can share a display name — a roster of names alone could not be
+ * acted on safely. It is the only place in the app that shows anybody else's
+ * address, it is admin-only, and it is limited to people who already hold a
+ * role.
+ *
+ * is_manager and is_admin are INDEPENDENT columns, and an admin's is_manager is
+ * usually false: public.is_manager() returns true for an admin without the
+ * column being set (0018). The screen has to say so, or the switches look
+ * broken.
+ */
+export type TeamMember = {
+  display_name: string;
+  email: string;
+  is_manager: boolean;
+  is_admin: boolean;
+};

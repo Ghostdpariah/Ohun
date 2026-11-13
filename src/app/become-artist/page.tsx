@@ -5,6 +5,7 @@ import { ApplyForm } from "@/components/artists/apply-form";
 import { DatabaseError } from "@/components/database-error";
 import { Button } from "@/components/ui/button";
 import { getMyApplication, getMyRoles } from "@/lib/artists/applications";
+import { timeAgo } from "@/lib/time";
 
 export const metadata: Metadata = {
   title: "Become an artist — Ohun",
@@ -35,44 +36,6 @@ export const metadata: Metadata = {
  * answers; a failed read has no honest version of itself. A settings ROW can
  * sensibly go missing, because the rest of the screen still works.
  */
-/**
- * How long ago, in elapsed time rather than calendar days.
- *
- * Formatted on the server, which is the pattern formatChanged() in
- * /admin/links already follows: one Intl-free string, rendered the same way
- * everywhere, with no client call to disagree with it.
- *
- * Deliberately no "today" or "yesterday". Those are claims about a calendar,
- * and this page has no business deciding whose — somebody who applied at 23:00
- * and looks at 01:00 applied two hours ago and also yesterday, and only one of
- * those two sentences is true in every timezone. Elapsed time is true in all
- * of them.
- *
- * Returns null for a value that will not parse, and the sentence then simply
- * does not carry the phrase.
- */
-function appliedAgo(value: string): string | null {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-
-  const minutes = Math.floor((Date.now() - parsed.getTime()) / 60_000);
-
-  // A clock skew, or a row from the future. Saying nothing beats counting
-  // backwards.
-  if (minutes < 0) return null;
-
-  if (minutes < 60) return "in the last hour";
-
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return hours === 1 ? "an hour ago" : `${hours} hours ago`;
-
-  const days = Math.floor(hours / 24);
-  if (days < 14) return days === 1 ? "a day ago" : `${days} days ago`;
-
-  const weeks = Math.floor(days / 7);
-  return `${weeks} weeks ago`;
-}
-
 export default async function BecomeArtistPage() {
   const [roles, application] = await Promise.all([
     getMyRoles(),
@@ -98,7 +61,7 @@ export default async function BecomeArtistPage() {
   const declined = !isArtist && !pending && app?.status === "declined";
   // Only the pending screen says it. A decline does not need "we turned you
   // down three days ago" attached to it.
-  const ago = pending && app ? appliedAgo(app.createdAt) : null;
+  const ago = pending && app ? timeAgo(app.createdAt) : null;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-10">

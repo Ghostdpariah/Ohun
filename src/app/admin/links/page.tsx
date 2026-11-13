@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
+import { AdminFrame, AdminRefusal } from "@/components/admin/admin-frame";
 import { LinkRow } from "@/components/admin/link-row";
 import { NewLinkForm } from "@/components/admin/new-link-form";
 import { LimitsForm, TermsVersionForm } from "@/components/admin/limits-form";
-import { REFERRAL_ERRORS } from "@/lib/referrals/messages";
 import {
   cachedIsAdmin,
   cachedIsManager,
@@ -80,17 +79,17 @@ export default async function AdminLinksPage({
 
   if (manager.status === "error") {
     return (
-      <Frame>
+      <AdminFrame title="Invite links">
         <DatabaseError table="is_manager" error={manager.error} />
-      </Frame>
+      </AdminFrame>
     );
   }
 
   if (!manager.data) {
     return (
-      <Frame>
-        <Refusal />
-      </Frame>
+      <AdminFrame title="Invite links">
+        <AdminRefusal reason="manager_only" />
+      </AdminFrame>
     );
   }
 
@@ -106,9 +105,9 @@ export default async function AdminLinksPage({
   // links exist".
   if (links.status === "error") {
     return (
-      <Frame>
+      <AdminFrame title="Invite links">
         <DatabaseError table="list_links" error={links.error} />
-      </Frame>
+      </AdminFrame>
     );
   }
 
@@ -132,7 +131,8 @@ export default async function AdminLinksPage({
     `${base}${kind ? "&" : "?"}${key}=1`;
 
   return (
-    <Frame
+    <AdminFrame
+      title="Invite links"
       action={
         <Link
           href={newOpen ? base : open("new")}
@@ -199,7 +199,7 @@ export default async function AdminLinksPage({
         Sorted by active joins, newest first among equals. You see counts only,
         never who joined. Up to 200 links.
       </p>
-    </Frame>
+    </AdminFrame>
   );
 }
 
@@ -237,60 +237,13 @@ function formatChanged(value: string | null): string | null {
   });
 }
 
-function Frame({
-  children,
-  action,
-}: {
-  children: React.ReactNode;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-10">
-      <header className="flex h-[72px] items-center gap-3 pt-3">
-        <Link
-          href="/settings"
-          aria-label="Back"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
-        >
-          <ChevronLeft aria-hidden="true" size={22} strokeWidth={2} />
-        </Link>
-        <h1 className="min-w-0 flex-1 text-[22px] font-extrabold tracking-[-0.4px]">
-          Invite links
-        </h1>
-        {action}
-      </header>
-
-      {children}
-    </div>
-  );
-}
-
-/**
- * Not a manager.
- *
- * Uses the same manager_only copy the RPC refusal maps to, so somebody who
- * navigates here directly and somebody whose action is refused read the same
- * sentence. There is no retry and nothing to act on.
- */
-function Refusal() {
-  const copy = REFERRAL_ERRORS.manager_only;
-
-  return (
-    <div className="mt-6 rounded-[20px] bg-surface-1 p-6">
-      <h2 className="text-[22px] font-extrabold leading-[1.15] tracking-[-0.4px]">
-        {copy.title}
-      </h2>
-      <p className="mt-2.5 text-[15px] leading-[1.5] text-muted">{copy.body}</p>
-
-      <Link
-        href="/profile"
-        className="mt-5 inline-flex h-[var(--h-button)] items-center justify-center rounded-full bg-surface-2 px-5 text-sm font-bold text-text transition-colors hover:bg-surface-3"
-      >
-        Back to your taste
-      </Link>
-    </div>
-  );
-}
+/*
+  Frame and Refusal used to live here. They moved to
+  src/components/admin/admin-frame.tsx when /admin/artist-requests and
+  /admin/team landed: three copies of one header is three places for a back
+  button to point somewhere different, and the refusal copy has to be the same
+  sentence on every one of them.
+*/
 
 /** The ceilings. See the note at the top about the bars the design has. */
 function Ceilings({
