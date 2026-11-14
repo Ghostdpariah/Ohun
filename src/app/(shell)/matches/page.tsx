@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { DatabaseError } from "@/components/database-error";
 import { MatchesHeader } from "@/components/matches/matches-header";
 import { MatchesScreen } from "@/components/matches/matches-screen";
+import { HandlesSavedNotice } from "@/components/profile/handles-saved-notice";
+import { isHandlesSaved } from "@/lib/matches/handles";
 import {
   NoPhotoState,
   type NoPhotoSlot,
@@ -32,8 +34,17 @@ export const metadata: Metadata = {
  * detail is fetched on the server so the screen has a face on first paint;
  * everything after is fetched by the client as cards come up, by OFFER id.
  */
-export default async function MatchesPage() {
-  const matches = await getMatches();
+export default async function MatchesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string }>;
+}) {
+  const [{ saved }, matches] = await Promise.all([searchParams, getMatches()]);
+
+  // A save on /profile/handles lands here with saved=handles. The value is a
+  // closed set: it is compared and never printed.
+  const notice = isHandlesSaved(saved) ? <HandlesSavedNotice /> : null;
+
 
   if (matches.status === "error") {
     return <DatabaseError table="my_matches" error={matches.error} />;
@@ -54,6 +65,7 @@ export default async function MatchesPage() {
     return (
       <div className="px-5 pb-6">
         <MatchesHeader connectionCount={0} hidePill />
+        {notice}
         <NoPhotoState slots={slots} />
       </div>
     );
@@ -92,6 +104,7 @@ export default async function MatchesPage() {
       initialConnectionCount={connectionCount}
       hasHandles={hasHandles}
       ambientTracks={ambientQueue ?? []}
+      notice={notice}
     />
   );
 }

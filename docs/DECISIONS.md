@@ -80,7 +80,7 @@ Q2. ambient_queue() returns each track's artist id, because the band links to th
 
 Q3. Ambient takes over the player only when nothing is playing. If feed audio is PLAYING when /matches opens, ambient does not start: the mini-player stays and no band is shown. On leaving /matches the feed queue is restored paused. Nothing ever resumes on its own.
 
-Q4. Contact handles live on a /profile/handles sub-page built from the profile-handles screen, linked from a row in /profile that shows which handles are set.
+Q4. Contact handles live on a /profile/handles sub-page built from the profile-handles screen, linked from a row in /profile that shows which handles are set. The prompts on /matches link with ?from=matches, and a successful save returns to /matches for that and to /profile otherwise, with a brief "Handles saved" where it lands. A refusal stays on the form.
 
 Q7. Handle input is normalised, in the form and again in the server action, by the same rules. Instagram: strip whitespace and one leading @. WhatsApp: strip spaces and dashes, and turn an 11-digit number starting with 0 into +234 followed by its last 10 digits; anything else must match the 0027 regex as it stands. The mutual screen says "can see your handles" only when the viewer has set one; otherwise it says "Add yours so <name> can reach you too", linked to /profile/handles. (The profile-handles design draws 08031234567 as an error. Under this rule that number is accepted, and the error state is for numbers that stay malformed after normalising.)
 

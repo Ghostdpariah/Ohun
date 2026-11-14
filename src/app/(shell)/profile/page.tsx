@@ -22,14 +22,15 @@ import {
 } from "@/lib/profile/errors";
 import { getProfilePageData } from "@/lib/profile/queries";
 import { getMyPhotos, primaryPhoto } from "@/lib/profile/photos";
-import { handlesSummary } from "@/lib/matches/handles";
+import { HandlesSavedNotice } from "@/components/profile/handles-saved-notice";
+import { handlesSummary, isHandlesSaved } from "@/lib/matches/handles";
 
 export default async function ProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; step?: string }>;
+  searchParams: Promise<{ error?: string; step?: string; saved?: string }>;
 }) {
-  const [{ error, step }, result, photos] = await Promise.all([
+  const [{ error, step, saved }, result, photos] = await Promise.all([
     searchParams,
     getProfilePageData(),
     getMyPhotos(),
@@ -111,6 +112,10 @@ export default async function ProfilePage({
           </Link>
         )}
       </header>
+
+      {/* A save on /profile/handles returns here with saved=handles, a closed
+          value that is compared and never printed. */}
+      {isHandlesSaved(saved) ? <HandlesSavedNotice /> : null}
 
       {banner ? (
         <div

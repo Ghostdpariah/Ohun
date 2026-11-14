@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AmbientBand } from "@/components/matches/ambient-band";
 import { DecisionButtons } from "@/components/matches/decision-buttons";
 import { EmptyState } from "@/components/matches/empty-state";
@@ -45,6 +51,8 @@ type Props = {
   hasHandles: boolean;
   /** The first queue for the music band; may be empty. */
   ambientTracks: PlayerTrack[];
+  /** A one-line notice under the header, such as "Handles saved". */
+  notice?: ReactNode;
 };
 
 /**
@@ -79,6 +87,7 @@ export function MatchesScreen({
   initialConnectionCount,
   hasHandles,
   ambientTracks,
+  notice = null,
 }: Props) {
   const { ambient } = usePlayer();
 
@@ -321,6 +330,8 @@ export function MatchesScreen({
   return (
     <div className="px-5 pb-6">
       <MatchesHeader connectionCount={connectionCount} />
+
+      {notice}
 
       {hasHandles ? null : <NoHandlesBanner />}
 

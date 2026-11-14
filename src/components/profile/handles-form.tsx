@@ -1,12 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { AtSign, MessageSquare } from "lucide-react";
 import {
   saveHandles,
   type HandlesState,
 } from "@/app/(shell)/profile/handles/actions";
-import { HANDLE_FIELDS } from "@/lib/matches/handles";
+import {
+  HANDLE_FIELDS,
+  HANDLES_FROM_MATCHES,
+} from "@/lib/matches/handles";
 
 const IDLE: HandlesState = { status: "idle" };
 
@@ -14,10 +17,14 @@ const IDLE: HandlesState = { status: "idle" };
  * The two handle fields.
  *
  * The inputs are controlled, because React resets an uncontrolled form after an
- * action and a field that has just been refused should keep what was typed. On
- * a save the action returns the NORMALISED values, and they replace what is in
- * the boxes: somebody who typed 0803 123 4567 sees +2348031234567 afterwards,
- * which is how they learn what was stored.
+ * action and a field that has just been refused should keep what was typed.
+ *
+ * A SUCCESSFUL save does not come back here at all: the action redirects to
+ * where the member came from. Only a refusal returns, with the message under the
+ * field and the typed values still in the boxes.
+ *
+ * `from` says where that was. It is passed through as a hidden field and the
+ * action only ever compares it, so it cannot choose a destination.
  *
  * Both buttons submit the same form. "Clear both" carries intent=clear, which
  * the action reads before it looks at either field, so a half-typed or invalid
@@ -26,21 +33,17 @@ const IDLE: HandlesState = { status: "idle" };
 export function HandlesForm({
   initialWhatsapp,
   initialInstagram,
+  from,
 }: {
   initialWhatsapp: string | null;
   initialInstagram: string | null;
+  /** "matches" when the member arrived from /matches, otherwise null. */
+  from: typeof HANDLES_FROM_MATCHES | null;
 }) {
   const [state, formAction, pending] = useActionState(saveHandles, IDLE);
 
   const [whatsapp, setWhatsapp] = useState(initialWhatsapp ?? "");
   const [instagram, setInstagram] = useState(initialInstagram ?? "");
-
-  useEffect(() => {
-    if (state.status === "saved") {
-      setWhatsapp(state.whatsapp ?? "");
-      setInstagram(state.instagram ?? "");
-    }
-  }, [state]);
 
   const whatsappError =
     state.status === "error" && state.field === "whatsapp" ? state.message : null;
@@ -53,6 +56,10 @@ export function HandlesForm({
 
   return (
     <form action={formAction} className="mt-4">
+      {from ? (
+        <input type="hidden" name={HANDLE_FIELDS.from} value={from} />
+      ) : null}
+
       <div>
         <label htmlFor="wa" className="block text-sm font-extrabold">
           WhatsApp number
@@ -136,12 +143,6 @@ export function HandlesForm({
       {formError ? (
         <p role="alert" className="mt-4 text-[13px] text-danger">
           {formError}
-        </p>
-      ) : null}
-
-      {state.status === "saved" ? (
-        <p role="status" className="mt-4 text-[13px] font-bold text-accent-text">
-          Saved.
         </p>
       ) : null}
 

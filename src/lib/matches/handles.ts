@@ -28,7 +28,43 @@ export const HANDLE_FIELDS = {
   instagram: "instagram",
   /** Which submit button was pressed: "save" or "clear". */
   intent: "intent",
+  /** Carries from=matches through the form. Compared, never used as a path. */
+  from: "from",
 } as const;
+
+/**
+ * Where a save returns to, and how the confirmation travels.
+ *
+ * /profile/handles is reached from two places: the row on /profile, which
+ * carries nothing, and the "add yours" prompts on /matches, which carry
+ * from=matches so the member lands back where they were. After a successful
+ * save the action redirects, and the page it lands on shows one fixed
+ * sentence for saved=handles.
+ *
+ * THE RETURN PATH IS AN ALLOW-LIST, NOT A VALUE. handlesReturnPath() maps the
+ * one known word to one of two literal paths and sends everything else to
+ * /profile, so nothing a person puts in the URL or the form can ever become the
+ * redirect's destination. That is what keeps this from being an open redirect:
+ * the input chooses between two constants, it is never used as the target.
+ *
+ * The saved value is a closed set too. It is never echoed, only compared, per
+ * the rule in docs/SECURITY.md about free text from a URL.
+ */
+export const HANDLES_FROM_PARAM = HANDLE_FIELDS.from;
+export const HANDLES_FROM_MATCHES = "matches";
+export const HANDLES_SAVED_PARAM = "saved";
+export const HANDLES_SAVED_VALUE = "handles";
+
+/** The link into the form from /matches. The /profile row uses no parameter. */
+export const HANDLES_HREF_FROM_MATCHES = `/profile/handles?${HANDLES_FROM_PARAM}=${HANDLES_FROM_MATCHES}`;
+
+export function handlesReturnPath(from: unknown): "/matches" | "/profile" {
+  return from === HANDLES_FROM_MATCHES ? "/matches" : "/profile";
+}
+
+export function isHandlesSaved(value: unknown): boolean {
+  return value === HANDLES_SAVED_VALUE;
+}
 
 export type HandleResult =
   | { ok: true; value: string | null }

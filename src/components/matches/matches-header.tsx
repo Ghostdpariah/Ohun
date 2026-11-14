@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Users } from "lucide-react";
+import { HANDLES_HREF_FROM_MATCHES } from "@/lib/matches/handles";
 
 /**
  * "Matches" and the Connections pill.
@@ -46,7 +47,7 @@ export function MatchesHeader({
 export function NoHandlesBanner() {
   return (
     <Link
-      href="/profile/handles"
+      href={HANDLES_HREF_FROM_MATCHES}
       className="mb-3 flex min-h-11 items-center rounded-2xl bg-surface-1 px-4 text-[13px] font-bold text-accent-text"
     >
       Add WhatsApp or Instagram so matches can reach you

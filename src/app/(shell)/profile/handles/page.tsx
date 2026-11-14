@@ -3,6 +3,10 @@ import Link from "next/link";
 import { ChevronLeft, ShieldCheck } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { HandlesForm } from "@/components/profile/handles-form";
+import {
+  HANDLES_FROM_MATCHES,
+  handlesReturnPath,
+} from "@/lib/matches/handles";
 import { getMyHandles } from "@/lib/matches/queries";
 
 export const metadata: Metadata = {
@@ -17,8 +21,20 @@ export const metadata: Metadata = {
  * doors, the mutual screen and Connections (0027). Nothing here can make them
  * visible sooner, which is what the line at the top promises.
  */
-export default async function HandlesPage() {
-  const handles = await getMyHandles();
+export default async function HandlesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string }>;
+}) {
+  const [{ from: fromParam }, handles] = await Promise.all([
+    searchParams,
+    getMyHandles(),
+  ]);
+
+  // The one known word, or nothing. Anything else in the URL is ignored, and
+  // the action re-derives the destination from the same allow-list.
+  const from = fromParam === HANDLES_FROM_MATCHES ? HANDLES_FROM_MATCHES : null;
+  const backTo = handlesReturnPath(from);
 
   if (handles.status === "error") {
     return <DatabaseError table="profiles" error={handles.error} />;
@@ -28,8 +44,8 @@ export default async function HandlesPage() {
     <div className="px-5 pb-6">
       <header className="flex h-16 items-center gap-2 pt-3">
         <Link
-          href="/profile"
-          aria-label="Back to profile"
+          href={backTo}
+          aria-label={from ? "Back to matches" : "Back to profile"}
           className="-ml-2.5 flex size-11 items-center justify-center rounded-full text-text"
         >
           <ChevronLeft aria-hidden="true" size={22} strokeWidth={2.2} />
@@ -53,6 +69,7 @@ export default async function HandlesPage() {
       <HandlesForm
         initialWhatsapp={handles.whatsapp}
         initialInstagram={handles.instagram}
+        from={from}
       />
     </div>
   );

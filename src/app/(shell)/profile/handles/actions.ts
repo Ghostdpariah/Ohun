@@ -1,9 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { logServerError } from "@/lib/log";
 import {
   HANDLE_FIELDS,
+  HANDLES_SAVED_PARAM,
+  HANDLES_SAVED_VALUE,
+  handlesReturnPath,
   normaliseInstagram,
   normaliseWhatsapp,
 } from "@/lib/matches/handles";
@@ -24,11 +28,25 @@ import { createClient } from "@/lib/supabase/server";
  * profiles_update_own (0001) limits the write to the caller's own row, and the
  * column grant from 0027 limits it to these two columns, so the update below
  * cannot touch anything else even if it tried.
+ *
+ * ---- why a successful save redirects ------------------------------------
+ *
+ * Staying on the form after a save leaves somebody on a page that has done its
+ * job. A save returns to where they came from, /matches if the link carried
+ * from=matches and /profile otherwise, and the page it lands on says "Handles
+ * saved" for the closed value saved=handles.
+ *
+ * The destination is chosen by handlesReturnPath(), which maps the one known
+ * word to one of two literal paths and everything else to /profile. The form
+ * field is compared and never used as a target, so this cannot be turned into
+ * an open redirect however the field is tampered with.
+ *
+ * Errors do NOT redirect. They stay on the page under the field, so the typed
+ * values and the message are still there.
  */
 
 export type HandlesState =
   | { status: "idle" }
-  | { status: "saved"; whatsapp: string | null; instagram: string | null }
   | {
       status: "error";
       field: "whatsapp" | "instagram" | "form";
@@ -100,8 +118,13 @@ export async function saveHandles(
     };
   }
 
-  // The profile row that says which handles are set.
+  // The profile row that says which handles are set, and /matches, whose
+  // "add WhatsApp or Instagram" banner has to disappear.
   revalidatePath("/profile");
+  revalidatePath("/matches");
 
-  return { status: "saved", whatsapp, instagram };
+  // Last statement, in no try block: redirect() works by throwing.
+  redirect(
+    `${handlesReturnPath(formData.get(HANDLE_FIELDS.from))}?${HANDLES_SAVED_PARAM}=${HANDLES_SAVED_VALUE}`,
+  );
 }

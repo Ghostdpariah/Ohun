@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { MessageSquare } from "lucide-react";
-import { instagramUrl, whatsappUrl } from "@/lib/matches/handles";
+import {
+  HANDLES_HREF_FROM_MATCHES,
+  instagramUrl,
+  whatsappUrl,
+} from "@/lib/matches/handles";
 
 type Props = {
   displayName: string;
@@ -100,7 +104,7 @@ export function MutualPanel({
           </p>
         ) : (
           <Link
-            href="/profile/handles"
+            href={HANDLES_HREF_FROM_MATCHES}
             className="mt-3.5 inline-flex min-h-11 items-center text-[13px] font-bold text-accent-text underline"
           >
             Add yours so {displayName} can reach you too
