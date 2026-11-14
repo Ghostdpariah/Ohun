@@ -59,5 +59,7 @@ AMBIENT MUSIC, DECIDED 2026-11-14. A campus track plays automatically in a band 
 2. Paid priority rotation — artists paying to be played more often in the pool — is a future monetization item, not beta scope. Nothing for it is built: no column, no function, no screen.
 3. Ambient ships as part of the M4 app work. The matches screen is built with the player band in place, not with an empty gap left for it.
 
+DESIGN CONSTRAINT on "plays automatically" — a constraint to design around, NOT a tested fact. Browsers, iOS Safari especially, may refuse play() when it is not called from inside a tap handler, and arriving at /matches by tapping a nav item may not count as one. So the band ATTEMPTS to play and, if the browser refuses, falls back to a visible "tap to play" state rather than sitting silent and looking broken. Audio the member has already unlocked with an earlier tap in the same session plays through. It is the same family as docs/SECURITY.md lesson 6, which found the iOS rule on the main player. To be verified on an iPhone when the band is built; until then "automatically" means "tries to", and the design screen has to include the fallback state.
+
 ## Infrastructure and money
 Dev Supabase project is separate from production. Production needs Supabase Pro (free tier has 5 GB egress and pauses), Vercel Pro (Hobby is non-commercial), Resend (free is 100 emails/day; Pro for the launch month). Domain ohun.ng is registered at Whogohost with DNS on Cloudflare.

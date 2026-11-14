@@ -1,6 +1,6 @@
 # Status (as of 2026-11-14)
 
-## Built and working (user-tested on localhost)
+## Built and working (user-tested on localhost, unless a line says otherwise)
 - M0 shell, tokens, theme toggle. M1 sign-up and sessions (invite codes, magic link, RLS, rate limits, /auth/confirm token-hash flow, proxy guards).
 - M2 profile and taste (genres, intents, three pinned songs with iTunes search, display name step).
 - M3a artists, direct-from-browser uploads (audio and covers), publish_track, feed from real data, signed-URL playback.
@@ -9,6 +9,7 @@
 - Referral links, step 1 complete: /join/[slug] end to end (user-tested, consent recorded, signed-in redirect works), /invite, share controls, the studio card, /signup without a slug, /admin/links, /terms and /privacy, and the terms interstitial. The gate was verified by the user in both directions: a member with no consent record, and a version bump through /admin/links.
 - Intents vocabulary and onboarding (0021): five intents, at most 4; the intents gate in src/proxy.ts; and /profile's four states, NameStep / TasteStep / PhotoStep / the profile. All user-verified in a browser: the chips, counter, padlock, the gate, and TasteStep holding its selection across a song being added.
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
+- Referral step 2, committed and building clean, with NO browser test recorded: /become-artist with its four states (44d3510), /admin/artist-requests, /admin/team, the per-role settings rows and the approval and decline emails (e81af4c), and the application-arrived email to APPLICATIONS_NOTIFY_EMAIL (5b8dbf4). The SQL under them, 0024 and 0025, is applied and test 12 passes 58/58; what has not been seen is the screens and the mail actually arriving.
 
 ## Migrations
 0001-0027 are ALL APPLIED to the user's development Supabase project.
@@ -86,7 +87,7 @@ SQL (0016-0020) and tests 09/10 are applied. The app landed in six parts, all co
 5. 7fe7c2f content pages, markdown renderer, MemberBadge
 6. 4b339fa terms gate in proxy.ts, /accept-terms, /unavailable
 
-Next is step 2 in docs/ROADMAP.md: artist applications.
+Step 2 (artist applications, the manager queue and the team roster) has landed since; it is listed under Built and working. Next is the M4 app layer, once the matches design screen has been supplied.
 
 ## Onboarding: the four /profile states
 /profile renders exactly one of four things, decided in its own page component. The first three replace the page rather than sitting on it, because the gates in src/proxy.ts send people here to do one thing and a full profile screen does not say what that thing is.
