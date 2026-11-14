@@ -24,7 +24,7 @@
 - Display names derived from an email are never shown (display_name_set); artist pages use artist_name.
 - Photos and tracks: removal through status/clear functions; takedown is manual for the beta.
 
-## Matching (M4, FROZEN 2026-11-13; not built)
+## Matching (M4, FROZEN 2026-11-13; SQL built in 0027, app not started)
 On demand, not a weekly batch. A member opens /matches and their stack is computed then, cached for 24 hours. The cache is what makes "on demand" affordable: the scoring query runs once per person per day instead of once per screen open, and the stack a person half-worked-through is still the same stack when they come back that evening. It replaces the Friday-evening batch of about 5, which tied a person's whole week to one moment they might not open the app for.
 
 Top 50, ranked by a WEIGHTED score: a shared pinned song is worth 4, a shared followed artist 3, a shared genre 1, and aligned intent a flat 1 however many intents align. The weights follow how rare each signal is. Three pinned slots each makes a song overlap close to deliberate; nothing caps how many artists somebody follows, so an artist is specific but cheaper; seven broad genre buckets with up to seven picks each means two people with nothing in common still share one or two by chance. Weighting them equally let that coincidence outrank real affinity. Intent is capped at one point because it is a tiebreaker, not a signal — a bigger bonus, and a mutual meet_someone is the one that would earn it, would let dating intent outrank music, which is the opposite of what this app is. The THRESHOLD is unweighted and separate: any one shared artist, song or genre admits a candidate, and the weights only decide the order. Fifty is a cap on decision fatigue, not a limit of the data — going past it is an infinite scroll and a code change, parked in POST_BETA with a four-week review trigger.
@@ -53,10 +53,11 @@ NO verified badge, and nothing in M4 implies one. Hard rule 6 holds here exactly
 
 Per-card reason, as before ("You both follow X").
 
-## Pending decisions
-Open questions that are deliberately not settled. Each one names what it blocks and when it has to be answered.
+AMBIENT MUSIC, DECIDED 2026-11-14. A campus track plays automatically in a band at the top of the matches screen while the member swipes. Not gated, not forced: it rotates every 3 to 5 cards, tapping the player pins the track or follows its artist, and silence from the member is just silence. It delivers artist exposure as a byproduct of the match flow, without the signal-corruption cost of a gate. Three consequences follow:
 
-**Ambient music during matches.** A campus track plays automatically at the top of the matches screen while the user swipes; not gated, not forced; rotates every 3-5 cards. Taps on the player pin or follow; silence from the user is just silence. Delivers artist exposure as a byproduct of the match flow without the signal-corruption cost of a gate. Monetization vector: artists pay for priority rotation in the pool. STATUS: deliberately held open pending cofounder discussion. M4 ships with UI provision (vertical space above the card stack for a player band) so adding this is a drop-in rather than a rebuild. Must be decided before beta launch.
+1. Ambient plays must be distinguishable from deliberate ones, and must not count toward the chart, artist listener counts, or any matching signal. The likely mechanism is a source column on track_plays, in a future migration (0028) written when the feature is built. It is not optional, because nothing today can tell the two apart: record_play(p_track_id) takes no source, and the client reports a play after 30 seconds of playback, which an auto-playing band reaches without the member doing anything. Two existing readers of track_plays would count it — my_track_stats() (an artist's own play counts) and the "active" definition in 0018 (at least one track_plays row in the first seven days), which feeds the referral counts and the ranking of links. Nothing in 0027 reads track_plays, so the matching signal is unaffected today.
+2. Paid priority rotation — artists paying to be played more often in the pool — is a future monetization item, not beta scope. Nothing for it is built: no column, no function, no screen.
+3. Ambient ships as part of the M4 app work. The matches screen is built with the player band in place, not with an empty gap left for it.
 
 ## Infrastructure and money
 Dev Supabase project is separate from production. Production needs Supabase Pro (free tier has 5 GB egress and pauses), Vercel Pro (Hobby is non-commercial), Resend (free is 100 emails/day; Pro for the launch month). Domain ohun.ng is registered at Whogohost with DNS on Cloudflare.

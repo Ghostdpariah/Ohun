@@ -1,4 +1,4 @@
-# Status (as of 2026-11-13)
+# Status (as of 2026-11-14)
 
 ## Built and working (user-tested on localhost)
 - M0 shell, tokens, theme toggle. M1 sign-up and sessions (invite codes, magic link, RLS, rate limits, /auth/confirm token-hash flow, proxy guards).
@@ -11,16 +11,18 @@
 - Email works end to end: domain ohun.ng (Whogohost registrar, Cloudflare DNS), Resend domain mail.ohun.ng verified, Supabase custom SMTP on.
 
 ## Migrations
-0001-0026 are ALL APPLIED to the user's development Supabase project.
+0001-0027 are ALL APPLIED to the user's development Supabase project.
 0001 profiles/invites/is_member/RLS; 0002 redeem_invite; 0003 rate limit; 0004 default privileges; 0005 defer invites.used_by FK; 0006 profile taste + pinned_songs; 0007 display_name_set; 0008 pinned song source; 0009 artists/tracks/publish_track/remove_my_track; 0010 storage buckets; 0011 saved_tracks/artist_follows; 0012 track_plays/record_play/stats; 0013 avatars; 0014 artist_follower_count; 0015 artist_photo_path; 0016 referral_links, app_settings, slug helpers (slug_is_reserved, new_member_slug, new_artist_slug), triggers, backfill; 0017 lagos_day_start, referral_link_status, redeem_referral, accept_terms; 0018 counts, is_manager/is_admin, get_limits, manager functions, set_link_cap, update_limits, set_terms_version; 0019 current_terms_version; 0020 widen check_rate_limit's bucket guard AND the signup_attempts CHECK to allow join_ip, join_email, join_miss; 0021 intents vocabulary (open_to_more deleted from existing rows, then profiles_intents_known re-added as friends/jam_partners/events/network/meet_someone, with profiles_intents_max deliberately still 4); 0022 profile_photos (six slots, per-slot visibility, no client grants, can_view_photo/my_photos/set_photo_slot/clear_photo_slot/set_photo_visibility, artist_photo_path rewritten against the new table); 0023 backfill of slot 1 from profiles.photo_path carrying each row's old visibility.
 
 0024 artist_applications + apply_to_be_artist/my_artist_application/my_roles/list_pending_applications/decide_application/set_manager/set_admin/list_managers; 0025 decide_application returns applicant_email. Both APPLIED.
 
 0026 drop_published_track_limit, APPLIED 2026-11-13. It drops tracks_published_limit_trg and enforce_published_track_limit() from 0009, removing the per-artist cap of five published tracks entirely — the rule was on the table, not inside publish_track(), so there was no second place to check. Ran clean in the SQL editor. The catalog check — count the trigger in pg_trigger and the function in pg_proc, both of which must be 0 — was run at the same time and raised nothing, but its two counts were never pasted into the session, so what is recorded here is a clean run rather than a read of the catalog. P0005 is now unraisable and retired. An artist publishes as many tracks as they like; 10 MB a file is the only ceiling left.
 
-The directory holds exactly 0001-0026.
+0027 matching, APPLIED. Two tables: match_offers (the disposable 24-hour cache, ranks 1 to 50) and match_decisions (permanent, insert-only, with its own surrogate id so a connection outlives the offer that produced it). Both have RLS on and NO client grants. profiles gains whatsapp and instagram, both nullable and shape-checked, with `grant update (whatsapp, instagram)`. can_view_photo() is replaced to add the mutual-pair branch for photos marked 'matches', with the same signature so there is no 42P13 risk. Three functions: my_matches(), decide_match(uuid, text) and my_connections(). New codes P0046 no_photo, P0047 offer_not_found, P0048 already_decided; a decision outside pass and hi raises 22023. Verified by test 13, not by a catalog query.
 
-0021 is the only migration here wrapped in an explicit `begin; ... commit;`. Its shape is drop constraint, update data, add constraint, which is precisely what leaves a table half-migrated: a failed add would have left public.profiles with no allowlist on intents at all. If it ever errors mid-run, `rollback;` before anything else.
+The directory holds exactly 0001-0027.
+
+0021, 0025, 0026 and 0027 are wrapped in an explicit `begin; ... commit;`; the rest are not. 0021's shape is drop constraint, update data, add constraint, which is precisely what leaves a table half-migrated: a failed add would have left public.profiles with no allowlist on intents at all. 0025 drops and recreates decide_application, and 0027 alters profiles, creates two tables, replaces can_view_photo() and creates three functions, so a failure part-way would leave each of those half done. 0026 is two drops, wrapped so a failed run cannot leave an orphan function behind. If any of them ever errors mid-run, `rollback;` before anything else.
 
 ### Applying 0017 or 0018 to a database that already has a draft: the 42P13 risk
 Settled for development — both are applied. This section stays because it applies again, in full, the first time these files are run against the production project, and because it is the reason the production run must not be done casually.
@@ -58,7 +60,11 @@ Note that `drop function` matches on the argument list, so a draft carrying DIFF
 0019 and 0020 carry no 42P13 risk: 0019 creates a new function, and 0020 replaces check_rate_limit with the same signature and the same return type.
 
 ## Tests (supabase/tests)
-01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (NOT re-run since 0026 — see below), 05 saves/follows (NOT re-run since 0026), 06 plays, 07 avatars, 08 artist_photo_path, 09 referral join and caps (44 assertions), 10 referral admin and roles (50 assertions), 11 profile photos and the check_rate_limit bucket guard (53 assertions, ran 1..53 all ok on 2026-11-12). 09 and 10 are recorded as passing in 72e4afb. The user did not paste every report for 05-08.
+01 redeem_invite, 02 race (needs dblink, not runnable in the SQL editor), 03 RLS and grants, 04 publishing (NOT re-run since 0026 — see below), 05 saves/follows (NOT re-run since 0026), 06 plays, 07 avatars, 08 artist_photo_path, 09 referral join and caps (44 assertions), 10 referral admin and roles (50 assertions), 11 profile photos and the check_rate_limit bucket guard (53 assertions, ran 1..53 all ok on 2026-11-12), 12 artist applications and the team roster (58 assertions, 58/58 after 0025), 13 matching (39 assertions, 39/39). 09 and 10 are recorded as passing in 72e4afb. The user did not paste every report for 05-08.
+
+13 passes 39/39, and the way it counts is load-bearing. my_matches() returns every qualifying member of the whole database, and the dev database holds real profiles that share a genre with the fixture viewer, so a count over its raw output is a count of the user's real data too. Every assertion that counts rows from my_matches() therefore filters to `display_name like 'T13 %'`. The two that check the fixtures' order rank within that filtered set with row_number() instead of reading absolute rank, and the offer ids the file decides on are fetched by candidate id, never by rank — otherwise a real profile at rank 1 would be the one a hello landed on, and the test would still report plausible answers. The first run failed three count assertions on exactly this: 4 against 3, a real member with Afrobeats. Any new test that calls my_matches() inherits the rule.
+
+13 does not cover the 24-hour expiry (one transaction, so now() never moves; the same-window half is covered by `cache_stable`), the advisory lock's serialisation (a session cannot block against itself), or the storage read policy (can_view_photo() is asserted directly, which is what the policy calls). Like 04-10 and 12 it ends by raising its own transcript, so you paste `begin;` and then the file and do not type a rollback.
 
 04 AND 05 BOTH CHANGED FOR 0026 AND NEITHER HAS BEEN RE-RUN. 04 keeps its sixth-track case and inverts it: `sixth_track` now expects `ok` instead of P0005, and the two counts that follow it — `a_still_published` and the final tally — expect 6 instead of 5, because the row the cap used to refuse now lands. plan(12) is unchanged; a deleted case would have left those two counting 5 against a fixture of 5 and passing while proving nothing. 05 lost the two `alter table public.tracks disable/enable trigger tracks_published_limit_trg` statements around its 501-track fixture; against a database that still had the trigger, 05 would abort on the sixth insert rather than report a failed assertion, which is the signature to look for if 0026 ever gets rolled back.
 
@@ -115,6 +121,18 @@ A photo is a row in profile_photos, not a column on profiles. Six slots, `positi
 App surfaces: PhotoGrid (a server component, and the single place the storage path is dropped), PhotoSlotCard, VisibilityControl, and PhotoStep for slot 1 during onboarding. IdentityCard shows slot 1 and no longer edits it: one screen, one uploader.
 
 Still on the old model and deliberately untouched: profiles.photo_path and profiles.photo_visibility (still selected, still in the schema contract, read by nothing) and 0013's set_my_photo/clear_my_photo (called by nothing). A later drop migration removes the columns, those two functions, the `PhotoVisibility` type and the contract entries together, as one coherent change.
+
+## Matching (M4): the SQL layer is done, the app is not started
+The frozen spec is in docs/DECISIONS.md under Matching. What exists is the database half, applied in 0027 and covered by test 13: match_offers, match_decisions, my_matches(), decide_match(), my_connections(), the whatsapp and instagram columns, and the 'matches' branch of can_view_photo(). Scoring is weighted (song 4, artist 3, genre 1, intent a flat 1), the threshold is any one shared artist, song or genre, and reasons are music only.
+
+The app layer has NOT been started:
+- /matches is still a StubScreen. Nothing in src/ calls my_matches(), decide_match() or my_connections().
+- The matches design screen does not exist yet. The user will supply it before UI work begins, and CLAUDE.md's rule applies: ask, do not improvise. The spec it has to cover is swipe plus tap buttons, the per-card music reason, the "No matches right now, come back tomorrow" state for an emptied stack, the connection card with both handles, and the ambient-music player band above the card stack, which is decided and ships with this work (DECISIONS.md).
+- Three database refusals the screen has to answer in words: P0046 no_photo from my_matches() (browsing needs a photo set to everyone, so the member needs a way back to the photo step), P0047 offer_not_found (the cache was rebuilt under an open screen, so reload), and P0048 already_decided (a double tap).
+- There is no UI to enter a WhatsApp number or Instagram handle. Both columns are writable by the owner since 0027, but nothing in /profile edits them. When that lands, add them to profiles `write` in src/lib/schema-contract.ts (hard rule 4 — only now that 0027 is applied) and to `read` for the edit form's prefill, which is own-row only. Another member's handle is reachable only through decide_match() and my_connections(). match_offers and match_decisions never belong in the contract: they have no client grants.
+- The ambient feature needs a migration of its own before it can ship — a source column on track_plays so ambient plays stay out of the counts (DECISIONS.md, consequence 1). That is 0028 and it is not written.
+
+Two things recorded elsewhere, both deliberate. A match card's signed photo URL carries the candidate's profile uuid, accepted for the beta and written up in docs/SECURITY.md, with the /api/match-photo proxy that would close it in docs/POST_BETA.md. And M5 adds the blocked-pair test at the TOP of can_view_photo() and into my_matches()'s candidate filter, before any match branch.
 
 ## Build and deploy notes
 - `npm run build` passes (2026-11-11, Next 16.4.3 with Turbopack). It had never been run before that day.
