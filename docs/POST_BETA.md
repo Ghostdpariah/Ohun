@@ -18,6 +18,8 @@ reason written down.
 - **Photo reordering in the grid** — drag or arrow buttons. Not critical but asked-for.
 - **Public artist pages** (visible to non-members as a growth funnel). Currently gated by is_member(). Opens a real decision about who sees what.
 - **In-app chat** to replace the WhatsApp/Instagram handoff after mutual match. Bigger scope — moderation, reporting, abuse — but keeps users in-app.
+- **Paid "Promoted" ambient slot.** Artists pay to appear in the ambient band on the matches screen. Labelled as Promoted, at most 1 in 5 tracks, and gated on the tap rate: the share of ambient plays that lead to a tap on the artist name (docs/queries/ambient-tap-rate.sql, once 0028 exists). No threshold is set until beta data exists. Not beta scope, and nothing for it is built.
+- **Play the shared pinned song at the mutual-match moment.** When two people both say hi and share a pinned song, the song starts playing on the mutual screen. Needs its own look at the iOS tap rule (docs/DECISIONS.md, ambient item 4), since the mutual screen is reached by a tap on a card button, which may or may not count as the activation play() needs.
 - **M4 beyond top-50 (infinite scroll of eligible matches).** Beta caps the visible stack at 50 ranked by score to prevent Tinder-style decision fatigue. If engagement is good but match quality drops, revisit the cap — the cost is just a code change. Trigger: review after 4 weeks of beta data.
 
 ## Scale infrastructure (trigger: 10K+ users or egress bill)

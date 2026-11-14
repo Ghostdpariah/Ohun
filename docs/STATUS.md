@@ -87,7 +87,7 @@ SQL (0016-0020) and tests 09/10 are applied. The app landed in six parts, all co
 5. 7fe7c2f content pages, markdown renderer, MemberBadge
 6. 4b339fa terms gate in proxy.ts, /accept-terms, /unavailable
 
-Step 2 (artist applications, the manager queue and the team roster) has landed since; it is listed under Built and working. Next is the M4 app layer, once the matches design screen has been supplied.
+Step 2 (artist applications, the manager queue and the team roster) has landed since; it is listed under Built and working. Next is the M4 app layer, starting with migration 0028; the matches design screens exist (design/screens, committed).
 
 ## Onboarding: the four /profile states
 /profile renders exactly one of four things, decided in its own page component. The first three replace the page rather than sitting on it, because the gates in src/proxy.ts send people here to do one thing and a full profile screen does not say what that thing is.
@@ -128,10 +128,11 @@ The frozen spec is in docs/DECISIONS.md under Matching. What exists is the datab
 
 The app layer has NOT been started:
 - /matches is still a StubScreen. Nothing in src/ calls my_matches(), decide_match() or my_connections().
-- The matches design screen does not exist yet. The user will supply it before UI work begins, and CLAUDE.md's rule applies: ask, do not improvise. The spec it has to cover is swipe plus tap buttons, the per-card music reason, the "No matches right now, come back tomorrow" state for an emptied stack, the connection card with both handles, and the ambient-music player band above the card stack, which is decided and ships with this work (DECISIONS.md).
-- Three database refusals the screen has to answer in words: P0046 no_photo from my_matches() (browsing needs a photo set to everyone, so the member needs a way back to the photo step), P0047 offer_not_found (the cache was rebuilt under an open screen, so reload), and P0048 already_decided (a double tap).
+- The design screens exist and are committed: matches, match-expanded, match-mutual, connections, matches-empty, matches-no-photo and profile-handles, each in light and dark (design/README.md lists them). The connections and match-expanded screens were trimmed to what the schema supports: Connections rows say "Connected X ago" instead of showing shared music, and the expanded card's artist rows carry no genre label.
+- 0027 does not return everything the card and the expanded card draw: my_matches() gives ONE photo path and one reason string, and nothing returns the shared artists, song or genres. match_detail(p_offer_id) in 0028 closes that (DECISIONS.md, ruling A).
+- Three database refusals the screen has to answer in words: P0046 no_photo from my_matches() (browsing needs a photo set to everyone, so the member needs a way back to the photo step), P0047 offer_not_found (the cache was rebuilt under an open screen) and P0048 already_decided (a double tap), both of which quietly load the next card with no message.
 - There is no UI to enter a WhatsApp number or Instagram handle. Both columns are writable by the owner since 0027, but nothing in /profile edits them. When that lands, add them to profiles `write` in src/lib/schema-contract.ts (hard rule 4 — only now that 0027 is applied) and to `read` for the edit form's prefill, which is own-row only. Another member's handle is reachable only through decide_match() and my_connections(). match_offers and match_decisions never belong in the contract: they have no client grants.
-- The ambient feature needs a migration of its own before it can ship — a source column on track_plays so ambient plays stay out of the counts (DECISIONS.md, consequence 1). That is 0028 and it is not written.
+- The ambient band and the match card's detail need a migration of their own, 0028, before the app can be built: track_plays.source, a source-scoped record_play() dedupe, record_ambient_play(), ambient_queue(), the ambient_taps table with log_ambient_tap(), match_detail(), and the 'ambient' exclusion in my_member_link(), my_artist_link(), list_links() and my_track_stats(). It is being written, and it is NOT applied.
 
 Two things recorded elsewhere, both deliberate. A match card's signed photo URL carries the candidate's profile uuid, accepted for the beta and written up in docs/SECURITY.md, with the /api/match-photo proxy that would close it in docs/POST_BETA.md. And M5 adds the blocked-pair test at the TOP of can_view_photo() and into my_matches()'s candidate filter, before any match branch.
 

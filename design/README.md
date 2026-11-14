@@ -37,5 +37,5 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 - Photo visibility is PER PHOTO, not per profile: six slots, each one "Everyone", "Matches only" or "Hidden", defaulting to "Everyone". The control sits inline under every slot and reads "Visible to: Everyone — change", tapping to cycle. It must never be moved into a menu: the default is open, so the setting being visible is the thing that makes the default fair. PhotoStep in onboarding carries the same control with the same default.
 - Deleting a photo leaves its slot empty. Nothing shifts up, so slot 2 stays slot 2.
 - Slot 1 is the primary — the nav avatar and the artist page. An artist may restrict it like any other; the artist page then shows their initial.
-- Mini-player persists across Feed, Chart, Matches and Profile.
+- Mini-player persists across Feed, Chart and Profile. On Matches it is hidden ONLY while the ambient band owns the player: if feed audio is playing when /matches opens, the mini-player stays and no band is shown.
 - Audio: artists upload their own tracks, compressed for playback. No cap on how many — 0026 dropped it. 10 MB a file is the only ceiling, so the "3 of 5 tracks" badge in design/screens/artist-upload-*.html is stale and was never built.
