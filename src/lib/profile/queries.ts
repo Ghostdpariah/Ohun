@@ -19,6 +19,10 @@ export type ProfileRow = {
   intents: string[];
   photo_visibility: PhotoVisibility;
   created_at: string;
+  /** 0027. E.164 with a +, or null. Your own, never anybody else's. */
+  whatsapp: string | null;
+  /** 0027. No leading @, or null. */
+  instagram: string | null;
   /**
    * The two consent columns (0016), nullable because there was no honest value
    * to backfill them with — nobody asked those members anything.

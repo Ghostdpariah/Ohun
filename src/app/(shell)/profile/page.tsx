@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, SlidersHorizontal, UserPlus } from "lucide-react";
+import {
+  AtSign,
+  ChevronRight,
+  SlidersHorizontal,
+  UserPlus,
+} from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { IdentityCard } from "@/components/profile/identity-card";
 import { NameStep } from "@/components/profile/name-step";
@@ -17,6 +22,7 @@ import {
 } from "@/lib/profile/errors";
 import { getProfilePageData } from "@/lib/profile/queries";
 import { getMyPhotos, primaryPhoto } from "@/lib/profile/photos";
+import { handlesSummary } from "@/lib/matches/handles";
 
 export default async function ProfilePage({
   searchParams,
@@ -168,6 +174,32 @@ export default async function ProfilePage({
               </span>
               <span className="mt-0.5 block text-[13px] leading-[1.45] text-muted">
                 Share your link and see how many people joined.
+              </span>
+            </span>
+            <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />
+          </Link>
+
+          {/*
+            Which handles are set, and the way to the page that edits them.
+            The values themselves are not shown here: this row says WHETHER a
+            match can reach you, and /profile/handles says how.
+          */}
+          <Link
+            href="/profile/handles"
+            className="mt-3 flex items-center gap-3 rounded-[20px] bg-surface-1 p-4 transition-colors hover:bg-surface-2"
+          >
+            <AtSign
+              aria-hidden="true"
+              size={24}
+              strokeWidth={2}
+              className="shrink-0 text-accent-text"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-extrabold">
+                How matches reach you
+              </span>
+              <span className="mt-0.5 block text-[13px] leading-[1.45] text-muted">
+                {handlesSummary(profile.whatsapp, profile.instagram)}
               </span>
             </span>
             <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />

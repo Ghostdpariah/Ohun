@@ -22,6 +22,8 @@ import {
   PLAY_REPORT_WINDOW_MS,
 } from "@/lib/tracks/constants";
 import { recordPlay } from "@/lib/tracks/plays";
+import { freshOrder } from "@/lib/ambient/order";
+import { recordAmbientPlay } from "@/lib/ambient/plays";
 import {
   listSavedTrackIds,
   saveTrack,
@@ -76,6 +78,13 @@ type PlayerContextValue = {
   saveError: string | null;
   followError: string | null;
 
+  /**
+   * The music band on the matches screen. See enterAmbient() below for the
+   * rules; everything about it is here because the band must reuse THIS
+   * <audio> element, the one iOS has already unlocked with an earlier tap.
+   */
+  ambient: AmbientControls;
+
   /** Replaces the queue. Called by the feed with what it is showing. */
   setQueue: (tracks: PlayerTrack[], label: string) => void;
   /** Loads a track and starts it. Safe to call inside a click handler. */
@@ -88,6 +97,48 @@ type PlayerContextValue = {
   toggleSaved: (trackId: string) => void;
   toggleFollow: (artistId: string) => void;
 };
+
+type AmbientControls = {
+  /** Ambient owns the player. The mini-player hides while this is true. */
+  active: boolean;
+  /** The browser refused play(): the band shows "Tap to play". */
+  blocked: boolean;
+  /** The queue ran out and could not be refilled, or tracks kept failing. */
+  stalled: boolean;
+  /**
+   * Takes the player over, but ONLY when nothing is playing. Returns false —
+   * and changes nothing — when feed audio is playing, when the queue is empty,
+   * or when there is no player. Tries play() once, outside any tap, so the
+   * browser may refuse; that is the blocked state, not an error.
+   */
+  enter: (
+    tracks: PlayerTrack[],
+    refill: () => Promise<PlayerTrack[] | null>,
+  ) => boolean;
+  /** Hands the player back: pauses, and restores the feed queue PAUSED. */
+  exit: () => void;
+  /** The "Tap to play" button: resumes a blocked band, or retries a stalled one. */
+  tapToPlay: () => void;
+  /**
+   * For the ✓ and ✗ handlers. Resumes ONLY while the band is blocked, so a
+   * member who pressed pause is never restarted by swiping.
+   */
+  resumeIfBlocked: () => void;
+};
+
+/** Shown nowhere yet; it labels the queue for Now Playing and the logs. */
+const AMBIENT_LABEL = "Music while you match";
+
+/**
+ * Consecutive tracks that may fail to load before the band gives up and says
+ * so, rather than hammering the refill in a loop.
+ */
+const MAX_AMBIENT_FAILURES = 3;
+
+/** Dedupe memory is per source, so an ambient report never hides a feed one. */
+function recordKey(mode: "feed" | "ambient", trackId: string): string {
+  return `${mode}:${trackId}`;
+}
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
@@ -122,6 +173,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [followError, setFollowError] = useState<string | null>(null);
 
+  const [ambientActive, setAmbientActive] = useState(false);
+  const [ambientBlocked, setAmbientBlocked] = useState(false);
+  const [ambientStalled, setAmbientStalled] = useState(false);
+
   // --- refs mirroring state, for callbacks that must not be re-created ------
   const queueRef = useRef<PlayerTrack[]>([]);
   const queueSignatureRef = useRef<string>("");
@@ -151,6 +206,31 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
    * new play, so the memory has to expire too.
    */
   const recordedRef = useRef<Map<string, number>>(new Map());
+
+  // --- ambient mode ---------------------------------------------------------
+  /** Which source a play is reported as, and which dedupe memory it uses. */
+  const modeRef = useRef<"feed" | "ambient">("feed");
+  /** What the feed had loaded when ambient took over, to put back on exit. */
+  const savedFeedRef = useRef<{
+    queue: PlayerTrack[];
+    label: string;
+    current: PlayerTrack | null;
+    position: number;
+  } | null>(null);
+  /** Mirrors `current` for callbacks created before a render. */
+  const currentSnapshotRef = useRef<PlayerTrack | null>(null);
+  const refillRef = useRef<(() => Promise<PlayerTrack[] | null>) | null>(null);
+  /** The next shuffle, fetched while the last tracks of this one play. */
+  const prefetchedRef = useRef<PlayerTrack[] | null>(null);
+  const prefetchingRef = useRef(false);
+  const ambientBlockedRef = useRef(false);
+  const ambientStalledRef = useRef(false);
+  const ambientFailuresRef = useRef(0);
+  /**
+   * Where to put a restored feed track once its metadata loads. It is applied
+   * WITHOUT calling play(): restoring the feed must never resume it.
+   */
+  const restoreAtRef = useRef(0);
 
   /**
    * The track loaded into the element, held as a snapshot rather than looked
@@ -191,9 +271,38 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // -------------------------------------------------------------------------
+  // Ambient: fetching the next shuffle early
+  //
+  // Started while the last two tracks of a queue play, so that when the queue
+  // runs out the next one is already in hand and the music carries on in the
+  // same breath — an awaited network call between two tracks is where iOS
+  // might decide the page is no longer allowed to play.
+  // -------------------------------------------------------------------------
+  const prefetchAmbient = useCallback(() => {
+    const refill = refillRef.current;
+    if (!refill || prefetchingRef.current || prefetchedRef.current) return;
+
+    prefetchingRef.current = true;
+
+    void refill()
+      .then((fresh) => {
+        if (modeRef.current !== "ambient") return;
+        if (fresh && fresh.length > 0) prefetchedRef.current = fresh;
+      })
+      .catch(() => {
+        // The refill at the end of the queue will try again and say so if it
+        // fails too.
+      })
+      .finally(() => {
+        prefetchingRef.current = false;
+      });
+  }, []);
+
+  // -------------------------------------------------------------------------
   // Starting a track
   // -------------------------------------------------------------------------
-  const start = useCallback((trackId: string) => {
+  const start = useCallback(
+    (trackId: string) => {
     const audio = audioRef.current;
     if (!audio) return;
 
@@ -204,12 +313,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // play — record_play() would accept it — so forget the earlier one and let
     // it be counted again. Inside the window the memory stands: the database
     // would ignore the call anyway.
-    const recordedAt = recordedRef.current.get(trackId);
+    const key = recordKey(modeRef.current, trackId);
+    const recordedAt = recordedRef.current.get(key);
     if (
       recordedAt !== undefined &&
       Date.now() - recordedAt >= PLAY_REPORT_WINDOW_MS
     ) {
-      recordedRef.current.delete(trackId);
+      recordedRef.current.delete(key);
     }
 
     clearingRef.current = false;
@@ -227,6 +337,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.src = `/api/play/${trackId}`;
 
       currentIdRef.current = trackId;
+      currentSnapshotRef.current = track;
       setCurrentId(trackId);
       setCurrent(track);
       setPosition(0);
@@ -235,18 +346,207 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       hasPlayedRef.current = false;
       accumulatedRef.current = 0;
       resumeAtRef.current = 0;
+      restoreAtRef.current = 0;
       retryUsedRef.current.delete(trackId);
       // recordedRef is NOT cleared here. Whether this track may be reported
       // again depends on how long ago it was reported, which the check above
       // has already decided.
     }
 
-    void audio.play().catch(() => {
+    // Ambient only: with two or fewer tracks left, start fetching the next
+    // shuffle so the queue never runs dry.
+    if (modeRef.current === "ambient") {
+      const index = queueRef.current.findIndex((item) => item.id === trackId);
+      if (index >= queueRef.current.length - 2) prefetchAmbient();
+    }
+
+    void audio.play().catch((error: unknown) => {
       // Refused autoplay, or a load that failed before it began. The error
       // handler decides whether that becomes "unavailable".
       setPlaying(false);
+
+      // In ambient mode a refusal is not a fault. The browser wants a tap
+      // first, so the band shows "Tap to play". Only NotAllowedError is that:
+      // an AbortError is just a newer load replacing this one.
+      if (
+        modeRef.current === "ambient" &&
+        error instanceof DOMException &&
+        error.name === "NotAllowedError"
+      ) {
+        ambientBlockedRef.current = true;
+        setAmbientBlocked(true);
+      }
     });
-  }, []);
+    },
+    [prefetchAmbient],
+  );
+
+  // -------------------------------------------------------------------------
+  // Ambient: the queue ran out, or a track would not load
+  //
+  // Never stop silently, and never loop the same order. The next shuffle is
+  // the prefetched one when there is one, and a fresh call when there is not;
+  // freshOrder() makes sure it is not the order that just played.
+  // -------------------------------------------------------------------------
+  const continueAmbient = useCallback(async () => {
+    const lastId = loadedIdRef.current;
+    const previousIds = queueRef.current.map((track) => track.id);
+
+    let fresh = prefetchedRef.current;
+    prefetchedRef.current = null;
+
+    if (!fresh) {
+      const refill = refillRef.current;
+      if (!refill) return;
+
+      try {
+        fresh = await refill();
+      } catch {
+        fresh = null;
+      }
+    }
+
+    // The member may have left /matches while this was in flight.
+    if (modeRef.current !== "ambient") return;
+
+    if (!fresh || fresh.length === 0) {
+      ambientStalledRef.current = true;
+      setAmbientStalled(true);
+      return;
+    }
+
+    const ordered = freshOrder(previousIds, lastId, fresh);
+    setQueue(ordered, AMBIENT_LABEL);
+    start(ordered[0].id);
+  }, [setQueue, start]);
+
+  // -------------------------------------------------------------------------
+  // Ambient: taking the player over, and giving it back
+  // -------------------------------------------------------------------------
+  const enterAmbient = useCallback(
+    (
+      tracks: PlayerTrack[],
+      refill: () => Promise<PlayerTrack[] | null>,
+    ): boolean => {
+      const audio = audioRef.current;
+      if (!audio) return false;
+
+      if (modeRef.current === "ambient") return true;
+
+      // Feed audio is PLAYING: the member is already listening to something,
+      // so ambient does not start. The mini-player stays and no band shows.
+      if (!audio.paused && !audio.ended) return false;
+
+      if (tracks.length === 0) return false;
+
+      savedFeedRef.current = {
+        queue: queueRef.current,
+        label: sourceLabelRef.current,
+        current: currentSnapshotRef.current,
+        position: audio.currentTime,
+      };
+
+      modeRef.current = "ambient";
+      refillRef.current = refill;
+      prefetchedRef.current = null;
+      prefetchingRef.current = false;
+      ambientBlockedRef.current = false;
+      ambientStalledRef.current = false;
+      ambientFailuresRef.current = 0;
+
+      setAmbientActive(true);
+      setAmbientBlocked(false);
+      setAmbientStalled(false);
+
+      setQueue(tracks, AMBIENT_LABEL);
+
+      // Outside a tap, so the browser may refuse; start() turns that into the
+      // blocked state. A refusal is expected here, not exceptional.
+      start(tracks[0].id);
+
+      return true;
+    },
+    [setQueue, start],
+  );
+
+  const exitAmbient = useCallback(() => {
+    if (modeRef.current !== "ambient") return;
+
+    modeRef.current = "feed";
+    refillRef.current = null;
+    prefetchedRef.current = null;
+    prefetchingRef.current = false;
+    ambientBlockedRef.current = false;
+    ambientStalledRef.current = false;
+    ambientFailuresRef.current = 0;
+
+    setAmbientActive(false);
+    setAmbientBlocked(false);
+    setAmbientStalled(false);
+
+    const audio = audioRef.current;
+    audio?.pause();
+    setPlaying(false);
+    accumulatedRef.current = 0;
+
+    const saved = savedFeedRef.current;
+    savedFeedRef.current = null;
+
+    if (!saved) return;
+
+    setQueue(saved.queue, saved.label);
+
+    if (saved.current && audio) {
+      // Put the feed's track back in the element, PAUSED. preload="none" means
+      // assigning the source fetches nothing, and restoreAtRef puts the position
+      // back when the member presses play — nothing here ever resumes it.
+      const track = saved.current;
+
+      clearingRef.current = false;
+      loadedIdRef.current = track.id;
+      audio.src = `/api/play/${track.id}`;
+
+      currentIdRef.current = track.id;
+      currentSnapshotRef.current = track;
+      setCurrentId(track.id);
+      setCurrent(track);
+      setPosition(saved.position);
+      setDuration(0);
+
+      hasPlayedRef.current = false;
+      resumeAtRef.current = 0;
+      retryUsedRef.current.delete(track.id);
+      restoreAtRef.current = saved.position;
+    } else {
+      // Nothing was loaded before ambient: leave nothing loaded. Clearing the
+      // id makes the src effect empty the element.
+      loadedIdRef.current = null;
+      currentIdRef.current = null;
+      currentSnapshotRef.current = null;
+      setCurrentId(null);
+      setCurrent(null);
+    }
+  }, [setQueue]);
+
+  const tapToPlay = useCallback(() => {
+    if (modeRef.current !== "ambient") return;
+
+    if (ambientStalledRef.current) {
+      ambientStalledRef.current = false;
+      ambientFailuresRef.current = 0;
+      setAmbientStalled(false);
+      void continueAmbient();
+      return;
+    }
+
+    const id = currentIdRef.current;
+    if (id) start(id);
+  }, [continueAmbient, start]);
+
+  const resumeIfBlocked = useCallback(() => {
+    if (modeRef.current !== "ambient" || !ambientBlockedRef.current) return;
+    tapToPlay();
+  }, [tapToPlay]);
 
   const play = useCallback(
     (trackId: string) => {
@@ -334,6 +634,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setDuration(audio.duration);
     }
 
+    // A feed track put back after ambient: restore where it was, and DO NOT
+    // play. Pressing play is what loaded this, and that call is already in
+    // flight; nothing here may start playback on its own.
+    if (restoreAtRef.current > 0) {
+      const restoreAt = restoreAtRef.current;
+      restoreAtRef.current = 0;
+
+      try {
+        audio.currentTime = restoreAt;
+        setPosition(restoreAt);
+      } catch {
+        // Not seekable yet; starting from the top is an acceptable fallback.
+      }
+    }
+
     // A retry reloads the source, which resets the position to zero. Put it
     // back where the person was and carry on.
     if (resumeAtRef.current > 0) {
@@ -355,6 +670,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const handlePlay = useCallback(() => {
     hasPlayedRef.current = true;
     setPlaying(true);
+
+    // Playing again clears every ambient problem state: the browser accepted
+    // the play, so it is not blocked, and a track loaded, so it is not failing.
+    ambientBlockedRef.current = false;
+    ambientStalledRef.current = false;
+    ambientFailuresRef.current = 0;
+    setAmbientBlocked(false);
+    setAmbientStalled(false);
   }, []);
 
   const handlePause = useCallback(() => {
@@ -370,14 +693,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
     if (id) {
       // The end of the track counts as a play, whichever came first.
-      if (!recordedRef.current.has(id)) {
-        void recordPlay(id);
+      const key = recordKey(modeRef.current, id);
+
+      if (!recordedRef.current.has(key)) {
+        if (modeRef.current === "ambient") void recordAmbientPlay(id);
+        else void recordPlay(id);
       }
 
       // A finished track is forgotten, so playing it again later in the same
       // session is reported again instead of being suppressed by the memory of
       // the first play.
-      recordedRef.current.delete(id);
+      recordedRef.current.delete(key);
     }
 
     setPlaying(false);
@@ -392,6 +718,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       queueRef.current,
       currentIdRef.current,
     );
+
+    // The one exception is ambient music, which never ends on its own: the end
+    // of the queue is where the next shuffle starts.
+    if (nextAt === -1 && modeRef.current === "ambient") {
+      void continueAmbient();
+      return;
+    }
 
     if (nextAt === -1) {
       // Rewind the element so pressing play starts this track again rather
@@ -408,7 +741,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
 
     start(queueRef.current[nextAt].id);
-  }, [start]);
+  }, [start, continueAmbient]);
 
   const handleError = useCallback(() => {
     // Our own clear is not a failure. Consume the flag so the next real error
@@ -447,9 +780,34 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Ambient music skips a track it cannot load rather than stopping on it:
+    // a band that went quiet over one broken file would be the silent stop
+    // this feature promises not to have. Three failures in a row means the
+    // problem is bigger than one track, and then it says so.
+    if (modeRef.current === "ambient") {
+      ambientFailuresRef.current += 1;
+      setPlaying(false);
+
+      if (ambientFailuresRef.current >= MAX_AMBIENT_FAILURES) {
+        ambientStalledRef.current = true;
+        setAmbientStalled(true);
+        return;
+      }
+
+      const nextAt = nextIndexWithoutWrap(
+        queueRef.current,
+        currentIdRef.current,
+      );
+
+      if (nextAt === -1) void continueAmbient();
+      else start(queueRef.current[nextAt].id);
+
+      return;
+    }
+
     setUnavailable(true);
     setPlaying(false);
-  }, []);
+  }, [start, continueAmbient]);
 
   // -------------------------------------------------------------------------
   // Play reporting: 30 seconds of playback, or the end of the track.
@@ -467,12 +825,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const timer = window.setInterval(() => {
       accumulatedRef.current = (Date.now() - startedAt) / 1000;
 
+      // The key carries the source, so an ambient report is remembered apart
+      // from a feed one: the database dedupes them separately, and a shared
+      // memory here would quietly skip a report it would have accepted.
+      const key = recordKey(modeRef.current, trackId);
+
       if (
         accumulatedRef.current >= PLAY_COUNT_AFTER_SECONDS &&
-        !recordedRef.current.has(trackId)
+        !recordedRef.current.has(key)
       ) {
-        recordedRef.current.set(trackId, Date.now());
-        void recordPlay(trackId);
+        recordedRef.current.set(key, Date.now());
+
+        if (modeRef.current === "ambient") void recordAmbientPlay(trackId);
+        else void recordPlay(trackId);
       }
     }, 1000);
 
@@ -717,6 +1082,27 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     currentIdRef.current = currentId;
   }, [currentId]);
 
+  const ambient = useMemo<AmbientControls>(
+    () => ({
+      active: ambientActive,
+      blocked: ambientBlocked,
+      stalled: ambientStalled,
+      enter: enterAmbient,
+      exit: exitAmbient,
+      tapToPlay,
+      resumeIfBlocked,
+    }),
+    [
+      ambientActive,
+      ambientBlocked,
+      ambientStalled,
+      enterAmbient,
+      exitAmbient,
+      tapToPlay,
+      resumeIfBlocked,
+    ],
+  );
+
   const value = useMemo<PlayerContextValue>(
     () => ({
       queue,
@@ -733,6 +1119,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       pendingFollowIds,
       saveError,
       followError,
+      ambient,
       setQueue,
       play,
       toggle,
@@ -757,6 +1144,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       pendingFollowIds,
       saveError,
       followError,
+      ambient,
       setQueue,
       play,
       toggle,

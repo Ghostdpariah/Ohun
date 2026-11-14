@@ -1,0 +1,332 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AmbientBand } from "@/components/matches/ambient-band";
+import { DecisionButtons } from "@/components/matches/decision-buttons";
+import { EmptyState } from "@/components/matches/empty-state";
+import { MatchCard } from "@/components/matches/match-card";
+import { MatchExpanded } from "@/components/matches/match-expanded";
+import {
+  MatchesHeader,
+  NoHandlesBanner,
+} from "@/components/matches/matches-header";
+import { MutualPanel } from "@/components/matches/mutual-panel";
+import { usePlayer } from "@/components/player/player-provider";
+import type { PlayerTrack } from "@/components/player/queue";
+import {
+  fetchAmbientQueue,
+  getCardDetail,
+  getCardPhotos,
+  getMyAvatarUrl,
+} from "@/app/(shell)/matches/actions";
+import { decideMatch } from "@/lib/matches/decide";
+import type { MatchCardData, MatchDetail } from "@/lib/matches/types";
+
+/** Decisions inside this window of the last one are ignored: a double tap. */
+const DECIDE_LOCK_MS = 300;
+
+type DetailState = MatchDetail | "gone" | "error";
+
+type MutualState = {
+  displayName: string;
+  reason: string | null;
+  theirPhotoUrl: string | null;
+  myPhotoUrl: string | null;
+  whatsapp: string | null;
+  instagram: string | null;
+};
+
+type Props = {
+  cards: MatchCardData[];
+  /** match_detail for the first two cards, fetched on the server. */
+  initialDetails: Record<string, MatchDetail>;
+  initialConnectionCount: number;
+  /** Whether the viewer has set any handle of their own. */
+  hasHandles: boolean;
+  /** The first queue for the music band; may be empty. */
+  ambientTracks: PlayerTrack[];
+};
+
+/**
+ * The matches screen: the stack, the expanded card, the mutual moment, the
+ * empty state, and the music band over all of them.
+ *
+ * ---- what it fetches, and when (ruling A2) ---------------------------------
+ *
+ * match_detail is requested when a card becomes the TOP card, and the NEXT
+ * card's is prefetched. Nothing further ahead: with 50 cards in the cache,
+ * fetching them all would pay for 48 that may never be seen. The first two
+ * arrive with the page. Photo 1 comes with the detail; every later photo is
+ * fetched when somebody taps to it, and signed only then. A URL that fails to
+ * load is almost always an expired one, so it is asked for again once.
+ *
+ * ---- decisions --------------------------------------------------------------
+ *
+ * Optimistic: the next card is on screen before decide_match() has answered,
+ * because the answer only matters for a hi. A pass is not waited on at all.
+ * "Gone" (P0047 or P0048) is not an error and says nothing; the stack has
+ * already moved on.
+ *
+ * ---- the band ---------------------------------------------------------------
+ *
+ * It takes the player over only when nothing is playing (the provider decides),
+ * and gives it back, with the feed queue restored paused, when this screen
+ * unmounts.
+ */
+export function MatchesScreen({
+  cards,
+  initialDetails,
+  initialConnectionCount,
+  hasHandles,
+  ambientTracks,
+}: Props) {
+  const { ambient } = usePlayer();
+
+  // Stable callbacks, destructured so the effect below does not re-run every
+  // time the band's state changes: that would hand the player back and take it
+  // again on every play and pause.
+  const { enter: enterAmbient, exit: exitAmbient } = ambient;
+  const resumeIfBlocked = ambient.resumeIfBlocked;
+
+  const [index, setIndex] = useState(0);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const [view, setView] = useState<"stack" | "expanded">("stack");
+  const [mutual, setMutual] = useState<MutualState | null>(null);
+  const [connectionCount, setConnectionCount] = useState(initialConnectionCount);
+  const [details, setDetails] = useState<Record<string, DetailState>>(
+    initialDetails,
+  );
+
+  const requested = useRef(new Set<string>(Object.keys(initialDetails)));
+  const photoRetries = useRef(new Set<string>());
+  const lastDecisionAt = useRef(0);
+
+  const card = cards[index] ?? null;
+  const cardDetail = card ? details[card.offerId] : undefined;
+  const detail = typeof cardDetail === "object" ? cardDetail : null;
+
+  // -------------------------------------------------------------------------
+  // The band
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    enterAmbient(ambientTracks, fetchAmbientQueue);
+
+    return () => exitAmbient();
+  }, [enterAmbient, exitAmbient, ambientTracks]);
+
+  // -------------------------------------------------------------------------
+  // Detail: the top card's and the next card's, and nothing further ahead
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    for (const upcoming of [cards[index], cards[index + 1]]) {
+      if (!upcoming || requested.current.has(upcoming.offerId)) continue;
+
+      requested.current.add(upcoming.offerId);
+
+      void getCardDetail(upcoming.offerId).then((result) => {
+        setDetails((current) => ({
+          ...current,
+          [upcoming.offerId]:
+            result.status === "ok" ? result.detail : result.status,
+        }));
+      });
+    }
+  }, [cards, index]);
+
+  // A card that turns out to be gone is skipped without a word.
+  useEffect(() => {
+    if (card && details[card.offerId] === "gone") {
+      setIndex((current) => current + 1);
+      setPhotoIndex(0);
+    }
+  }, [card, details]);
+
+  const mergePhotoUrls = useCallback(
+    (offerId: string, urls: Record<number, string | null>) => {
+      setDetails((current) => {
+        const existing = current[offerId];
+        if (!existing || typeof existing === "string") return current;
+
+        const photoUrls = [...existing.photoUrls];
+        for (const [key, value] of Object.entries(urls)) {
+          photoUrls[Number(key)] = value;
+        }
+
+        return { ...current, [offerId]: { ...existing, photoUrls } };
+      });
+    },
+    [],
+  );
+
+  const loadPhotos = useCallback(
+    (offerId: string, indices: number[]) => {
+      void getCardPhotos(offerId, indices).then((result) => {
+        if (result.status === "ok") mergePhotoUrls(offerId, result.urls);
+      });
+    },
+    [mergePhotoUrls],
+  );
+
+  function showPhoto(next: number) {
+    if (!card) return;
+
+    setPhotoIndex(next);
+
+    // Signed only now, because somebody tapped to it.
+    if (detail && detail.photoUrls[next] === null) {
+      loadPhotos(card.offerId, [next]);
+    }
+  }
+
+  /**
+   * A photo that will not load is, nearly always, a URL that has outlived its
+   * 300 seconds. Ask for a new one — once per photo, so a photo that is really
+   * broken cannot start a loop.
+   */
+  function photoFailed(failedIndex: number) {
+    if (!card) return;
+
+    const key = `${card.offerId}:${failedIndex}`;
+    if (photoRetries.current.has(key)) return;
+
+    photoRetries.current.add(key);
+    loadPhotos(card.offerId, [failedIndex]);
+  }
+
+  function openExpanded() {
+    if (!card || !detail) return;
+
+    setView("expanded");
+
+    // The one thing the expanded card still needs is the remaining photo URLs.
+    // Its words are the detail the card already holds.
+    const missing = detail.photoUrls
+      .map((url, position) => (url === null ? position : -1))
+      .filter((position) => position >= 0);
+
+    if (missing.length > 0) loadPhotos(card.offerId, missing);
+  }
+
+  // -------------------------------------------------------------------------
+  // Deciding
+  // -------------------------------------------------------------------------
+  function decide(decision: "pass" | "hi") {
+    if (!card) return;
+
+    const now = Date.now();
+    if (now - lastDecisionAt.current < DECIDE_LOCK_MS) return;
+    lastDecisionAt.current = now;
+
+    // Resumes the band ONLY if the browser had refused it, and this tap is the
+    // gesture it was waiting for. Never after the member pressed pause.
+    resumeIfBlocked();
+
+    const decided = card;
+    const theirPhotoUrl =
+      typeof details[decided.offerId] === "object"
+        ? ((details[decided.offerId] as MatchDetail).photoUrls[0] ?? null)
+        : null;
+
+    // Optimistic: the next card is up before the database has answered.
+    setView("stack");
+    setIndex((current) => current + 1);
+    setPhotoIndex(0);
+
+    void decideMatch(decided.offerId, decision).then(async (result) => {
+      if (result.status !== "ok" || decision !== "hi" || !result.mutual) return;
+
+      setConnectionCount((count) => count + 1);
+
+      const myPhotoUrl = await getMyAvatarUrl().catch(() => null);
+
+      setMutual({
+        displayName: decided.displayName,
+        reason: decided.reason,
+        theirPhotoUrl,
+        myPhotoUrl,
+        whatsapp: result.whatsapp,
+        instagram: result.instagram,
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Render
+  // -------------------------------------------------------------------------
+  if (mutual) {
+    return (
+      <div className="px-5 pb-6">
+        <MatchesHeader connectionCount={connectionCount} />
+        <AmbientBand />
+        <MutualPanel
+          displayName={mutual.displayName}
+          reason={mutual.reason}
+          theirPhotoUrl={mutual.theirPhotoUrl}
+          myPhotoUrl={mutual.myPhotoUrl}
+          whatsapp={mutual.whatsapp}
+          instagram={mutual.instagram}
+          viewerHasHandles={hasHandles}
+          onKeepSwiping={() => setMutual(null)}
+        />
+      </div>
+    );
+  }
+
+  if (view === "expanded" && card) {
+    return (
+      <div className="px-5">
+        <MatchExpanded
+          card={card}
+          detail={detail}
+          band={<AmbientBand />}
+          onBack={() => setView("stack")}
+          onDecide={decide}
+          onPhotoError={photoFailed}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-5 pb-6">
+      <MatchesHeader connectionCount={connectionCount} />
+
+      {hasHandles ? null : <NoHandlesBanner />}
+
+      <AmbientBand />
+
+      {card ? (
+        <>
+          <div className="relative mt-3.5">
+            {/* The edge of the next card, peeking out behind this one. */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-3.5 top-3.5 bottom-[-14px] rounded-3xl bg-surface-2"
+            />
+            <MatchCard
+              key={card.offerId}
+              card={card}
+              detail={detail}
+              photoIndex={photoIndex}
+              onPhotoIndex={showPhoto}
+              onPhotoError={photoFailed}
+              onDecide={decide}
+              onExpand={openExpanded}
+            />
+          </div>
+
+          <div className="mt-7">
+            <DecisionButtons name={card.displayName} onDecide={decide} />
+          </div>
+
+          <p className="mt-2.5 text-center text-xs text-muted">
+            Swipe right to say hi, left to pass. {card.displayName} never sees a
+            pass.
+          </p>
+        </>
+      ) : (
+        <EmptyState />
+      )}
+    </div>
+  );
+}

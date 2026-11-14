@@ -1,5 +1,96 @@
-import { StubScreen } from "@/components/stub-screen";
+import type { Metadata } from "next";
+import { DatabaseError } from "@/components/database-error";
+import { MatchesHeader } from "@/components/matches/matches-header";
+import { MatchesScreen } from "@/components/matches/matches-screen";
+import {
+  NoPhotoState,
+  type NoPhotoSlot,
+} from "@/components/matches/no-photo-state";
+import {
+  getAmbientQueue,
+  getConnectionCount,
+  getMatchDetail,
+  getMatches,
+  getMyHandles,
+} from "@/lib/matches/queries";
+import type { MatchDetail } from "@/lib/matches/types";
+import { getMyPhotos } from "@/lib/profile/photos";
 
-export default function MatchesPage() {
-  return <StubScreen title="Matches" milestone="M4" />;
+export const metadata: Metadata = {
+  title: "Matches — Ohun",
+};
+
+/**
+ * /matches.
+ *
+ * my_matches() both builds the stack (once a day, cached in the database) and
+ * is the gate: a member with no photo set to Everyone gets P0046, and that
+ * becomes the no-photo screen rather than an error. Browsing needs a photo for
+ * the same reason appearing does — reciprocity.
+ *
+ * Nothing here holds a storage path past this file. The first two cards'
+ * detail is fetched on the server so the screen has a face on first paint;
+ * everything after is fetched by the client as cards come up, by OFFER id.
+ */
+export default async function MatchesPage() {
+  const matches = await getMatches();
+
+  if (matches.status === "error") {
+    return <DatabaseError table="my_matches" error={matches.error} />;
+  }
+
+  if (matches.status === "no_photo") {
+    const photos = await getMyPhotos();
+
+    // The first three slots, as the design draws them. A failed read is an
+    // empty row of slots: the page still says what to do and where to go.
+    const slots: NoPhotoSlot[] =
+      photos.status === "ok"
+        ? photos.data.slice(0, 3).map((slot) =>
+            slot ? { url: slot.url, visibility: slot.visibility } : null,
+          )
+        : [null, null, null];
+
+    return (
+      <div className="px-5 pb-6">
+        <MatchesHeader connectionCount={0} hidePill />
+        <NoPhotoState slots={slots} />
+      </div>
+    );
+  }
+
+  const { cards } = matches;
+
+  const [connectionCount, handles, ambientQueue, firstDetails] =
+    await Promise.all([
+      getConnectionCount(),
+      getMyHandles(),
+      getAmbientQueue(),
+      Promise.all(cards.slice(0, 2).map((card) => getMatchDetail(card.offerId))),
+    ]);
+
+  const initialDetails: Record<string, MatchDetail> = {};
+
+  cards.slice(0, 2).forEach((card, position) => {
+    const result = firstDetails[position];
+    if (result.status === "ok") initialDetails[card.offerId] = result.detail;
+  });
+
+  // A failed read of the viewer's own handles must not nag them: assume they
+  // have some, and show no banner, rather than telling somebody to add what
+  // they may already have.
+  const hasHandles =
+    handles.status === "ok"
+      ? Boolean(handles.whatsapp || handles.instagram)
+      : true;
+
+  return (
+    <MatchesScreen
+      cards={cards}
+      initialDetails={initialDetails}
+      initialConnectionCount={connectionCount}
+      hasHandles={hasHandles}
+      ambientTracks={ambientQueue ?? []}
+    />
+  );
 }

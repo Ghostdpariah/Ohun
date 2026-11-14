@@ -50,10 +50,25 @@ export const SCHEMA_CONTRACT = {
       // column would lock the admin out of their own screen.
       "terms_accepted_at",
       "terms_version",
+      // 0027, applied. Own row only (profiles_select_own), read for the handles
+      // form and the profile row that says which are set. Another member's
+      // handle is never a select: it comes from decide_match() and
+      // my_connections(), and only for a mutual pair.
+      "whatsapp",
+      "instagram",
     ],
-    // Unchanged. Every column 0016 added is written by a SECURITY DEFINER
-    // function; none is client-writable, and is_manager must never become so.
-    write: ["display_name", "genres", "intents", "photo_visibility"],
+    // Every column 0016 added is written by a SECURITY DEFINER function; none
+    // is client-writable, and is_manager must never become so. The two handle
+    // columns are the exception to "nothing new": 0027 grants UPDATE on exactly
+    // those two, and /profile/handles is their only writer.
+    write: [
+      "display_name",
+      "genres",
+      "intents",
+      "photo_visibility",
+      "whatsapp",
+      "instagram",
+    ],
   },
   pinned_songs: {
     read: ["id", "user_id", "position", "title", "artist", "source", "source_id"],
