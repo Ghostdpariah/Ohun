@@ -24,8 +24,27 @@
 - Display names derived from an email are never shown (display_name_set); artist pages use artist_name.
 - Photos and tracks: removal through status/clear functions; takedown is manual for the beta.
 
-## Matching (M4, not built; defaults proposed)
-Weekly batch (Friday evening, Africa/Lagos), about 5 matches per person per week, score = shared followed artists + pinned songs + genres + a small bonus for aligned intent. "Say hi" is a request the other person must accept; handles (optional WhatsApp number, Instagram) appear only after both accept. Show per-card reason ("You both follow X"). No swiping.
+## Matching (M4, FROZEN 2026-11-13; not built)
+On demand, not a weekly batch. A member opens /matches and their stack is computed then, cached for 24 hours. The cache is what makes "on demand" affordable: the scoring query runs once per person per day instead of once per screen open, and the stack a person half-worked-through is still the same stack when they come back that evening. It replaces the Friday-evening batch of about 5, which tied a person's whole week to one moment they might not open the app for.
+
+Top 50, ranked by score: shared followed artists + pinned songs + genres + a small bonus for aligned intent. Fifty is a cap on decision fatigue, not a limit of the data — going past it is an infinite scroll and a code change, parked in POST_BETA with a four-week review trigger.
+
+SWIPE is the primary interaction, with tap buttons as equal alternatives — not a fallback. This reverses the earlier "No swiping". The buttons are what keep the screen usable without a trackpad gesture and reachable at the 44px minimum, so they are built at the same time rather than added after.
+
+A pass is SILENT. The other person is never told they were passed over, in any form: no count, no "someone looked", nothing. It is the one place where saying less is the whole feature.
+
+"Say hi" stays a request the other person must accept. Handles — a WhatsApp number and an Instagram handle, both optional to fill in — appear only after BOTH have accepted. Nothing in the app shows a handle before that, which is also why there is no in-app chat for the beta.
+
+A photo is required to be in the stack. Matching on taste and then showing a blank card wastes both people's attention, and six slots with per-slot visibility (0022) means the requirement is one photo, not an open profile. can_view_photo() is the single gate: match-visible photos land there, and M5's blocked pairs must return false before any match branch.
+
+NO verified badge, and nothing in M4 implies one. Hard rule 6 holds here exactly as everywhere else: there is no check behind it, and a badge that means nothing is worse than no badge. The real thing is in POST_BETA as a must-have by scale, behind actual pose-matching and a dispute path.
+
+Per-card reason, as before ("You both follow X").
+
+## Pending decisions
+Open questions that are deliberately not settled. Each one names what it blocks and when it has to be answered.
+
+**Ambient music during matches.** A campus track plays automatically at the top of the matches screen while the user swipes; not gated, not forced; rotates every 3-5 cards. Taps on the player pin or follow; silence from the user is just silence. Delivers artist exposure as a byproduct of the match flow without the signal-corruption cost of a gate. Monetization vector: artists pay for priority rotation in the pool. STATUS: deliberately held open pending cofounder discussion. M4 ships with UI provision (vertical space above the card stack for a player band) so adding this is a drop-in rather than a rebuild. Must be decided before beta launch.
 
 ## Infrastructure and money
 Dev Supabase project is separate from production. Production needs Supabase Pro (free tier has 5 GB egress and pauses), Vercel Pro (Hobby is non-commercial), Resend (free is 100 emails/day; Pro for the launch month). Domain ohun.ng is registered at Whogohost with DNS on Cloudflare.
