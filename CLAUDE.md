@@ -10,6 +10,12 @@ Read in this order before doing anything: docs/STATUS.md, docs/DECISIONS.md, doc
 - Do not over-engineer. Propose the smallest thing that works, but never trade away the security rules below.
 - Never create manual chores for a solo developer if a small feature removes them.
 
+## Before starting any phase or landing
+
+Re-read docs/ROADMAP.md for the phase AND docs/STATUS.md for what's shipped. Specs written weeks or landings ago almost always have new interactions with code that landed since. The M4 scope was stale by six landings when we started it — the same will be true for M5, M6, and anything else sitting in ROADMAP that's older than the last commit touching its area.
+
+Audit before executing. One hour of "what's changed since this was written" beats a week of retrofitting a half-built feature to a model that moved.
+
 ## Stack
 Next.js 16 (App Router, Turbopack), React 19, TypeScript strict, Tailwind CSS v4 (CSS theme variables, no tailwind.config.js), shadcn/ui mapped to our tokens, Supabase (Postgres, Auth magic link, Storage, RLS) via @supabase/ssr, Resend SMTP (domain ohun.ng, sender on mail.ohun.ng), Cloudflare DNS, Vercel (not deployed yet). Route guards are in src/proxy.ts (Next 16 renamed middleware).
 Env (in .env.local, never read or print it): NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, RATE_LIMIT_PEPPER (server only, 32+ chars), NEXT_PUBLIC_SITE_URL (required in production).
