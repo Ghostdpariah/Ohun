@@ -117,6 +117,13 @@ type AmbientControls = {
   ) => boolean;
   /** Hands the player back: pauses, and restores the feed queue PAUSED. */
   exit: () => void;
+  /**
+   * Leaves ambient mode WITHOUT stopping anything, for the one case where the
+   * member has chosen to follow the music somewhere: the artist link in the
+   * band. The track keeps playing where it is, as a feed play from this moment.
+   * See handoffAmbient() for exactly what that means.
+   */
+  handoff: () => void;
   /** The "Tap to play" button: resumes a blocked band, or retries a stalled one. */
   tapToPlay: () => void;
   /**
@@ -177,6 +184,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [ambientBlocked, setAmbientBlocked] = useState(false);
   const [ambientStalled, setAmbientStalled] = useState(false);
 
+  /**
+   * Bumped to make the play-reporting effect start over. That effect captures
+   * its start time when it begins, so resetting accumulatedRef alone would not
+   * reset a counter that is already running; only a new run of the effect does.
+   */
+  const [counterEpoch, setCounterEpoch] = useState(0);
+
   // --- refs mirroring state, for callbacks that must not be re-created ------
   const queueRef = useRef<PlayerTrack[]>([]);
   const queueSignatureRef = useRef<string>("");
@@ -231,6 +245,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
    * WITHOUT calling play(): restoring the feed must never resume it.
    */
   const restoreAtRef = useRef(0);
+  /**
+   * The track that was handed over from ambient, until a different one starts.
+   * Its end-of-track report is held to the same 30 seconds of FEED playback as
+   * any other, so a handoff a few seconds before the end cannot be counted as
+   * a deliberate play.
+   */
+  const handoffTrackRef = useRef<string | null>(null);
 
   /**
    * The track loaded into the element, held as a snapshot rather than looked
@@ -347,6 +368,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       accumulatedRef.current = 0;
       resumeAtRef.current = 0;
       restoreAtRef.current = 0;
+      handoffTrackRef.current = null;
       retryUsedRef.current.delete(trackId);
       // recordedRef is NOT cleared here. Whether this track may be reported
       // again depends on how long ago it was reported, which the check above
@@ -390,6 +412,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   // -------------------------------------------------------------------------
   const continueAmbient = useCallback(async () => {
     const lastId = loadedIdRef.current;
+    const lastArtistId = currentSnapshotRef.current?.artist_id ?? null;
     const previousIds = queueRef.current.map((track) => track.id);
 
     let fresh = prefetchedRef.current;
@@ -415,7 +438,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const ordered = freshOrder(previousIds, lastId, fresh);
+    const ordered = freshOrder(
+      previousIds,
+      lastId ? { id: lastId, artistId: lastArtistId } : null,
+      fresh,
+    );
     setQueue(ordered, AMBIENT_LABEL);
     start(ordered[0].id);
   }, [setQueue, start]);
@@ -526,6 +553,50 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setCurrentId(null);
       setCurrent(null);
     }
+  }, [setQueue]);
+
+  /**
+   * The member followed the band's artist link, and the music must not stop.
+   *
+   * From this moment the track is a FEED play:
+   *   * ambient mode is switched off, so the mini-player comes back and the
+   *     band is gone;
+   *   * the track stays loaded, at its position, in whatever play state it was
+   *     in — playing keeps playing, and a band the member had paused or the
+   *     browser had blocked stays that way, because a navigation is not a
+   *     request to start sound;
+   *   * the queue is just this track. The feed queue ambient saved on entry is
+   *     DISCARDED, not restored: the member left /matches by choosing to follow
+   *     this track, and putting an older queue back underneath it would be the
+   *     player ignoring that;
+   *   * the 30 second counter starts over. Ambient seconds were already
+   *     reported, as ambient, and must never count toward record_play().
+   *
+   * It does nothing to the audio element, which is what keeps it playing.
+   */
+  const handoffAmbient = useCallback(() => {
+    if (modeRef.current !== "ambient") return;
+
+    const track = currentSnapshotRef.current;
+
+    modeRef.current = "feed";
+    savedFeedRef.current = null;
+    refillRef.current = null;
+    prefetchedRef.current = null;
+    prefetchingRef.current = false;
+    ambientBlockedRef.current = false;
+    ambientStalledRef.current = false;
+    ambientFailuresRef.current = 0;
+
+    setAmbientActive(false);
+    setAmbientBlocked(false);
+    setAmbientStalled(false);
+
+    if (track) setQueue([track], track.artist_name);
+
+    accumulatedRef.current = 0;
+    handoffTrackRef.current = track?.id ?? null;
+    setCounterEpoch((epoch) => epoch + 1);
   }, [setQueue]);
 
   const tapToPlay = useCallback(() => {
@@ -695,7 +766,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // The end of the track counts as a play, whichever came first.
       const key = recordKey(modeRef.current, id);
 
-      if (!recordedRef.current.has(key)) {
+      // A handed-over track reaching its end counts only if it had actually
+      // been played for the threshold as a feed play. Without this, the end of
+      // a track would be an accidental way to turn ambient listening into a
+      // deliberate play.
+      const handedOverAndShort =
+        handoffTrackRef.current === id &&
+        accumulatedRef.current < PLAY_COUNT_AFTER_SECONDS;
+
+      if (!handedOverAndShort && !recordedRef.current.has(key)) {
         if (modeRef.current === "ambient") void recordAmbientPlay(id);
         else void recordPlay(id);
       }
@@ -704,6 +783,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // session is reported again instead of being suppressed by the memory of
       // the first play.
       recordedRef.current.delete(key);
+
+      // The handoff exemption was for that one run of the track.
+      if (handoffTrackRef.current === id) handoffTrackRef.current = null;
     }
 
     setPlaying(false);
@@ -842,7 +924,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [playing, currentId]);
+  }, [playing, currentId, counterEpoch]);
 
   // -------------------------------------------------------------------------
   // Media Session: lock screen, headphone buttons, car controls.
@@ -1089,6 +1171,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       stalled: ambientStalled,
       enter: enterAmbient,
       exit: exitAmbient,
+      handoff: handoffAmbient,
       tapToPlay,
       resumeIfBlocked,
     }),
@@ -1098,6 +1181,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       ambientStalled,
       enterAmbient,
       exitAmbient,
+      handoffAmbient,
       tapToPlay,
       resumeIfBlocked,
     ],

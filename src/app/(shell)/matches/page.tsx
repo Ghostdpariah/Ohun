@@ -65,7 +65,8 @@ export default async function MatchesPage() {
     await Promise.all([
       getConnectionCount(),
       getMyHandles(),
-      getAmbientQueue(),
+      // No cards on load means no band, so there is no queue to fetch.
+      cards.length > 0 ? getAmbientQueue() : Promise.resolve([]),
       Promise.all(cards.slice(0, 2).map((card) => getMatchDetail(card.offerId))),
     ]);
 

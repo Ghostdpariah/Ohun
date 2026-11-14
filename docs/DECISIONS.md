@@ -84,6 +84,14 @@ Q4. Contact handles live on a /profile/handles sub-page built from the profile-h
 
 Q7. Handle input is normalised, in the form and again in the server action, by the same rules. Instagram: strip whitespace and one leading @. WhatsApp: strip spaces and dashes, and turn an 11-digit number starting with 0 into +234 followed by its last 10 digits; anything else must match the 0027 regex as it stands. The mutual screen says "can see your handles" only when the viewer has set one; otherwise it says "Add yours so <name> can reach you too", linked to /profile/handles. (The profile-handles design draws 08031234567 as an error. Under this rule that number is accepted, and the error state is for numbers that stay malformed after normalising.)
 
+Q8. Artist handoff. Following the artist name in the band does not stop the music. Before navigating, the player leaves ambient mode with the current track kept at its position and the mini-player visible. From that moment it is a FEED play: the 30 second counter starts over so ambient seconds never count toward record_play(), and the saved feed queue is replaced by this track and not restored. The tap is still logged, fire and forget, and navigation never waits.
+
+Q9. Empty on load. If my_matches() returns no cards when the page loads, there is no band and no music. A stack that empties during a session keeps its band.
+
+Q10. Failed hi. If decide_match() errors on a hi, the card goes back on top with "Your hi didn't send. Try again." near the buttons. A failed pass stays silent and the card returns on reload.
+
+Q11. Reshuffle seam. When a new ambient queue arrives and its first track is by the artist who just played, the first two tracks swap, if there are two.
+
 NEW. On /matches, when the viewer has no handles, a one-line banner above the band reads "Add WhatsApp or Instagram so matches can reach you", linked to /profile/handles.
 
 The screens were trimmed to what the schema supports: each Connections row says "Connected X ago" instead of showing shared music, and the expanded card's artist rows carry no genre label, because artists have no genre column.

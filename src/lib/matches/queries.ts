@@ -16,10 +16,15 @@ import type {
  * Everything the matches screens read, and the one place a storage path is
  * turned into a URL.
  *
- * A storage path never leaves this module. my_matches(), match_detail() and
+ * No storage path leaves this module AS DATA. my_matches(), match_detail() and
  * my_connections() all return paths because they must, and every function here
  * either signs them or drops them before anything reaches a client component
  * (docs/SECURITY.md: the same boundary photo-grid.tsx holds for /profile).
+ *
+ * That is a boundary on props and state, not on what the browser can see. A
+ * signed URL embeds the key it was made from, so the candidate's profile uuid
+ * is inside every photo URL this module hands out. That leak is accepted for
+ * the beta and recorded in docs/SECURITY.md; this module does not prevent it.
  *
  * The functions called, and where each comes from:
  *   my_matches(), match_detail(uuid), my_connections()   0027, 0028

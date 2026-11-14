@@ -88,7 +88,14 @@ export function MatchesScreen({
   const { enter: enterAmbient, exit: exitAmbient } = ambient;
   const resumeIfBlocked = ambient.resumeIfBlocked;
 
-  const [index, setIndex] = useState(0);
+  /**
+   * The cards still to decide, the top one first. A list that shrinks, not an
+   * index into a fixed one, because a hi that fails to send puts its card back
+   * on top, and "back on top" has to mean something even after the member has
+   * moved on to later cards.
+   */
+  const [remaining, setRemaining] = useState<MatchCardData[]>(cards);
+  const [hiFailed, setHiFailed] = useState(false);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [view, setView] = useState<"stack" | "expanded">("stack");
   const [mutual, setMutual] = useState<MutualState | null>(null);
@@ -101,24 +108,33 @@ export function MatchesScreen({
   const photoRetries = useRef(new Set<string>());
   const lastDecisionAt = useRef(0);
 
-  const card = cards[index] ?? null;
+  const card = remaining[0] ?? null;
   const cardDetail = card ? details[card.offerId] : undefined;
   const detail = typeof cardDetail === "object" ? cardDetail : null;
 
   // -------------------------------------------------------------------------
   // The band
   // -------------------------------------------------------------------------
+  // An empty stack on LOAD means no band and no music: there is nothing to
+  // match, and starting sound on a screen with nothing on it would be noise
+  // with no reason. This is deliberately a decision about the page as it
+  // arrived. A stack that empties DURING the session keeps its band, because
+  // the member was already listening and the band is the only place to pause.
+  const startAmbient = cards.length > 0;
+
   useEffect(() => {
+    if (!startAmbient) return;
+
     enterAmbient(ambientTracks, fetchAmbientQueue);
 
     return () => exitAmbient();
-  }, [enterAmbient, exitAmbient, ambientTracks]);
+  }, [startAmbient, enterAmbient, exitAmbient, ambientTracks]);
 
   // -------------------------------------------------------------------------
   // Detail: the top card's and the next card's, and nothing further ahead
   // -------------------------------------------------------------------------
   useEffect(() => {
-    for (const upcoming of [cards[index], cards[index + 1]]) {
+    for (const upcoming of [remaining[0], remaining[1]]) {
       if (!upcoming || requested.current.has(upcoming.offerId)) continue;
 
       requested.current.add(upcoming.offerId);
@@ -131,12 +147,12 @@ export function MatchesScreen({
         }));
       });
     }
-  }, [cards, index]);
+  }, [remaining]);
 
   // A card that turns out to be gone is skipped without a word.
   useEffect(() => {
     if (card && details[card.offerId] === "gone") {
-      setIndex((current) => current + 1);
+      setRemaining((current) => current.slice(1));
       setPhotoIndex(0);
     }
   }, [card, details]);
@@ -228,11 +244,26 @@ export function MatchesScreen({
         : null;
 
     // Optimistic: the next card is up before the database has answered.
+    setHiFailed(false);
     setView("stack");
-    setIndex((current) => current + 1);
+    setRemaining((current) => current.slice(1));
     setPhotoIndex(0);
 
     void decideMatch(decided.offerId, decision).then(async (result) => {
+      // A hi that did not send is the one failure the member must hear about:
+      // they believe they said hi and the other person never will see it. The
+      // card goes back on top, and the message sits by the buttons. A failed
+      // PASS stays silent: nothing was promised, and the card is back on the
+      // next load. "Gone" (P0047 or P0048) is not a failure and says nothing.
+      if (result.status === "error") {
+        if (decision === "hi") {
+          setRemaining((current) => [decided, ...current]);
+          setPhotoIndex(0);
+          setHiFailed(true);
+        }
+        return;
+      }
+
       if (result.status !== "ok" || decision !== "hi" || !result.mutual) return;
 
       setConnectionCount((count) => count + 1);
@@ -318,6 +349,15 @@ export function MatchesScreen({
           <div className="mt-7">
             <DecisionButtons name={card.displayName} onDecide={decide} />
           </div>
+
+          {hiFailed ? (
+            <p
+              role="alert"
+              className="mt-3 text-center text-[13px] font-bold text-danger"
+            >
+              {"Your hi didn't send. Try again."}
+            </p>
+          ) : null}
 
           <p className="mt-2.5 text-center text-xs text-muted">
             Swipe right to say hi, left to pass. {card.displayName} never sees a

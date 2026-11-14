@@ -63,16 +63,23 @@ export function AmbientBand() {
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
               {playing ? <Bars /> : null}
               {/*
-                The artist name is a link to the artist page, and opening it
-                logs ONE tap (log_ambient_tap: at most one per member, per
-                track, per Lagos day). The call is fire and forget — it is a
-                plain browser request, not a server action, so it can never
-                hold up the navigation. The negative margins widen the hit
-                area to the 44 px minimum without widening the text.
+                The artist name is a link to the artist page, and following it
+                must NOT stop the music. Before the navigation, handoff()
+                switches the player out of ambient mode with the track playing
+                where it is, as a feed play from that moment, with the
+                mini-player back (see handoffAmbient in the provider). Then ONE
+                tap is logged (log_ambient_tap: at most one per member, per
+                track, per Lagos day). Both are synchronous or fire and forget,
+                so the navigation never waits on either. The negative margins
+                widen the hit area to the 44 px minimum without widening the
+                text.
               */}
               <Link
                 href={`/artists/${current.artist_id}`}
-                onClick={() => logAmbientTap(current.id)}
+                onClick={() => {
+                  ambient.handoff();
+                  logAmbientTap(current.id);
+                }}
                 className="-my-3 truncate py-3 font-bold text-accent-text"
               >
                 {current.artist_name}

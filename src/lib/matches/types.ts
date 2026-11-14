@@ -1,10 +1,11 @@
 /**
  * The shapes the matches screens pass around.
  *
- * Client-safe: plain data, no imports from server modules. Nothing here holds a
- * storage path or a profile id. A card is identified by its OFFER id (0027), an
- * opaque token scoped to one viewer, and a photo is a short-lived URL the server
- * minted, never the key it was minted from (docs/SECURITY.md).
+ * Client-safe: plain data, no imports from server modules. Nothing here has a
+ * field for a storage path or a profile id. A card is identified by its OFFER
+ * id (0027), an opaque token scoped to one viewer, and a photo is a short-lived
+ * URL the server minted. The URL still embeds the key it came from, and so the
+ * owner's uuid: the accepted leak in docs/SECURITY.md.
  */
 
 /** One card in the stack, as my_matches() returns it. */

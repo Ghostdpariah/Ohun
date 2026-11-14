@@ -14,12 +14,22 @@ import { UUID_PATTERN } from "@/lib/referrals/constants";
 /**
  * The reads the matches screen makes AFTER it has loaded.
  *
- * Each exists because it has to sign something, and a storage path must never
- * reach the browser: so the browser asks the server, with an OFFER id and
- * nothing that names a person, and gets a URL back. Every one of them is a
- * read, and every one is checked again in the database. match_detail() raises
- * P0047 for an offer that is not the caller's, so an invented or borrowed id
- * gets the same "gone" as a stale one.
+ * Each exists because it has to sign something. The browser asks the server,
+ * with an OFFER id and nothing that names a person, and gets a URL back. That
+ * keeps a storage path out of every prop, every piece of state and every
+ * action result on the client, and that is ALL it does.
+ *
+ * It does not hide the candidate. A signed URL carries the storage key it was
+ * made from, and profile_photos.path is `<user_id>/<photo_id>.webp` (0022), so
+ * the candidate's profile uuid is inside every URL these return and is visible
+ * in the browser's network tab. That is the leak docs/SECURITY.md records as
+ * accepted for the beta, with the /api/match-photo proxy that would close it in
+ * docs/POST_BETA.md. Nothing in this layer prevents it, and it should not be
+ * read as if it did.
+ *
+ * Every one of these is a read, and every one is checked again in the
+ * database. match_detail() raises P0047 for an offer that is not the caller's,
+ * so an invented or borrowed id gets the same "gone" as a stale one.
  *
  * Writes are NOT here. decide_match(), record_ambient_play() and
  * log_ambient_tap() are called straight from the browser with the member's own
