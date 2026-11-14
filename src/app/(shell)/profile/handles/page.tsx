@@ -61,7 +61,7 @@ export default async function HandlesPage({
           className="shrink-0 text-accent-text"
         />
         <span>
-          Only people you both said hi to see these. Add at least one, or a
+          Only people you matched with see these. Add at least one, or a
           match has no way to reach you.
         </span>
       </div>

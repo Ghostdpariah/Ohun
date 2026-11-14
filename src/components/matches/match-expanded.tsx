@@ -29,7 +29,7 @@ type Props = {
  *
  * Two things the design draws are deliberately not here:
  *   * a count of hidden or Matches-only photos. "Some photos only unlock if you
- *     both say hi" is the whole of what it says, constant for every card.
+ *     you match" is the whole of what it says, constant for every card.
  *   * "Report or block". The sheet it opens does not exist until M5, and a
  *     button that goes nowhere is worse than none.
  */
@@ -125,7 +125,7 @@ export function MatchExpanded({
       ) : null}
 
       <p className="mt-2.5 text-xs leading-[1.4] text-muted">
-        Some photos only unlock if you both say hi.
+        Some photos only unlock if you match.
       </p>
 
       {card.intents.length > 0 ? (

@@ -88,7 +88,7 @@ Q8. Artist handoff. Following the artist name in the band does not stop the musi
 
 Q9. Empty on load. If my_matches() returns no cards when the page loads, there is no band and no music. A stack that empties during a session keeps its band.
 
-Q10. Failed hi. If decide_match() errors on a hi, the card goes back on top with "Your hi didn't send. Try again." near the buttons. A failed pass stays silent and the card returns on reload.
+Q10. Failed hi. If decide_match() errors on a hi, the card goes back on top with "That didn't go through. Try again." near the buttons. A failed pass stays silent and the card returns on reload.
 
 Q11. Reshuffle seam. When a new ambient queue arrives and its first track is by the artist who just played, the first two tracks swap, if there are two.
 

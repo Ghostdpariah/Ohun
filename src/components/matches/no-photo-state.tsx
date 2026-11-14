@@ -86,8 +86,7 @@ export function NoPhotoState({ slots }: { slots: NoPhotoSlot[] }) {
           strokeWidth={2}
           className="shrink-0 text-accent-text"
         />
-        Photos set to Matches still stay hidden until you and someone both say
-        hi.
+        Photos set to Matches still stay hidden until you and someone match.
       </p>
     </>
   );

@@ -34,7 +34,7 @@ export function DecisionButtons({
         type="button"
         onClick={() => onDecide("hi")}
         disabled={disabled}
-        aria-label={`Say hi to ${name}`}
+        aria-label={`Connect with ${name}`}
         className="flex size-[76px] items-center justify-center rounded-full bg-accent-fill text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
       >
         <Check aria-hidden="true" size={30} strokeWidth={2.8} />

@@ -136,7 +136,7 @@ What the app is:
 - Ambient plays are reported on the same 30 second rule as feed plays, as source = 'ambient'.
 - Following the artist name in the band does NOT stop the music. Before the navigation the player leaves ambient mode with the track playing where it is, the mini-player comes back, and from that moment it is a feed play: the queue becomes just that track (the feed queue saved on entry is discarded, not restored), the 30 second counter starts over so ambient seconds never count toward record_play(), and the track reaching its end counts only if it had played 30 seconds as a feed play. A band that was paused or blocked stays paused: a navigation is not a request to start sound. ONE tap is logged with a plain browser request, not a server action, so neither it nor the handoff can delay the navigation.
 - A stack that is empty when the page LOADS starts no band, no music and no queue fetch. One that empties during the session keeps its band.
-- A hi that fails to send puts its card back on top with "Your hi didn't send. Try again." by the buttons. A failed pass stays silent and the card returns on reload.
+- A hi that fails to send puts its card back on top with "That didn't go through. Try again." by the buttons. A failed pass stays silent and the card returns on reload.
 - When a new queue arrives and its first track is by the artist who just played, the first two tracks swap. It is a repair at the seam only: it does not re-check the rest, and cannot help when the second track is by the same artist too.
 
 Decisions made while building, each one a departure from a literal reading:

@@ -214,7 +214,7 @@ export function MatchCard({
           style={{ opacity: dx > 0 ? hint : 0 }}
           className="pointer-events-none absolute left-4 top-6 rounded-full bg-accent-fill px-3 py-1 text-sm font-extrabold text-on-accent"
         >
-          Say hi
+          Connect
         </span>
         <span
           aria-hidden="true"

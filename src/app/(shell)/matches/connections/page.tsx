@@ -62,14 +62,14 @@ export default async function ConnectionsPage() {
       </header>
 
       <p className="mt-1 text-[13px] leading-[1.45] text-muted">
-        People you both said hi to, newest first. Their handles show only here.
+        People you matched with, newest first. Their handles show only here.
       </p>
 
       {connections.length === 0 ? (
         <div className="mt-4 rounded-[20px] bg-surface-1 p-6">
           <h2 className="text-lg font-extrabold">No connections yet</h2>
           <p className="mt-1.5 text-[13px] leading-[1.5] text-muted">
-            When you and somebody both say hi, they show up here with the
+            When you and somebody match, they show up here with the
             handles they have shared.
           </p>
         </div>

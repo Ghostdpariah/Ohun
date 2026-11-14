@@ -366,13 +366,13 @@ export function MatchesScreen({
               role="alert"
               className="mt-3 text-center text-[13px] font-bold text-danger"
             >
-              {"Your hi didn't send. Try again."}
+              {"That didn't go through. Try again."}
             </p>
           ) : null}
 
           <p className="mt-2.5 text-center text-xs text-muted">
-            Swipe right to say hi, left to pass. {card.displayName} never sees a
-            pass.
+            Swipe right to connect, left to pass. They only find out if
+            it&rsquo;s mutual.
           </p>
         </>
       ) : (

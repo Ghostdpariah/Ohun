@@ -64,7 +64,7 @@ export function MutualPanel({
           id="mutual-title"
           className="mt-[18px] text-2xl font-extrabold tracking-[-0.3px]"
         >
-          You and {displayName} both said hi
+          You and {displayName} matched
         </h2>
 
         <p className="mt-2 text-sm leading-[1.45] text-muted">

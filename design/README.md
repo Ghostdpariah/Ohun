@@ -19,8 +19,8 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 | chart-*.html | Weekly OAU chart with rank movement |
 | matches-*.html | The match stack: ambient music band at the top, a swipeable card with a photo carousel and a music-only reason, ✓ and ✗ buttons, and a Connections pill carrying the total number of connections |
 | match-expanded-*.html | A card opened up: all visible photos, what they are here for, what you share (artists, a song, genres), and the "Tap to play" fallback state of the music band. "Report or block" is drawn but not built until M5 |
-| match-mutual-*.html | Both said hi: both photos, WhatsApp and Instagram buttons, and "Keep swiping". The only moment handles appear outside Connections |
-| connections-*.html | People you both said hi to, newest first, with a one-line shared-music summary and a button per handle they have. A row with no handle says so |
+| match-mutual-*.html | Matched: both photos, WhatsApp and Instagram buttons, and "Keep swiping". The only moment handles appear outside Connections |
+| connections-*.html | People you matched with, newest first, with a one-line shared-music summary and a button per handle they have. A row with no handle says so |
 | matches-empty-*.html | The stack is finished: "You've seen everyone for now", with "Add to your taste" and "See your connections" |
 | matches-no-photo-*.html | Browsing needs a photo set to Everyone: shows your photos and their visibility, and a way to the photo grid |
 | profile-handles-*.html | "How matches reach you": WhatsApp number and Instagram handle, with the validation error state. Build ONLY this handles section into /profile |
@@ -30,7 +30,7 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 | settings-*.html | Appearance toggle, privacy rows, terms, sign out |
 
 ## Behavior notes
-- Matches: swipe right or tap ✓ to say hi, swipe left or tap ✗ to pass. A pass is silent: nobody is told. Handles show only on a mutual hi (match-mutual) and afterwards in Connections. An ambient music band sits at the top of the screen; see docs/DECISIONS.md, Matching, for how it behaves.
+- Matches: swipe right or tap ✓ to connect, swipe left or tap ✗ to pass. A pass is silent: nobody is told. Handles show only on a mutual hi (match-mutual) and afterwards in Connections. An ambient music band sits at the top of the screen; see docs/DECISIONS.md, Matching, for how it behaves.
 - profile-handles-*.html is the one part of the profile screens that is current: its handles section is built into /profile. The rest of profile-*.html stays stale, as described below.
 - The "Meet someone" intent is visible to a person only when they chose it too; "Friends", "Jam partners", "Events" and "Network" are shown freely. It carries a padlock on the chip; the others do not.
 - Five intents, pick at most 4, so the chip row shows a "n of 4" count. The profile-*.html screens still draw the old "Open to something more" chip and are stale on this point (it was replaced in 0021). They are stale on photos too: they show one picture and a profile-wide "Who can see my photo" segmented control, where the app now has a six-slot grid with the control under each slot.
