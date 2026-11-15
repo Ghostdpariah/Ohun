@@ -1,4 +1,4 @@
--- pgTAP: artist_photo_path() (0015).
+-- pgTAP: artist_photo_path() (0015, rewritten against profile_photos in 0022).
 --
 -- Paste this between "begin;" and nothing else — there is no rollback line:
 --
@@ -16,10 +16,22 @@
 -- would abort the script instead of being recorded. Nothing here raises P0004,
 -- but the branch stays so the harness is one shape everywhere.
 --
--- What is under test is one function with one job: return the avatar path for
--- an artist when the caller is allowed to see it, and null otherwise. The
--- permission rule itself is can_view_avatar()'s, tested in 07; this file is
--- about the reader that sits on top of it.
+-- What is under test is one function with one job: return somebody's slot 1
+-- photo path when the caller is allowed to see it, and null otherwise. The
+-- permission rule itself is can_view_photo()'s, which artist_photo_path() calls
+-- since 0022 (test 11 covers it in depth); this file is about the reader that
+-- sits on top of it.
+--
+-- HISTORY, because this file was stale for a while: it was written against the
+-- 0015 function, which read profiles.photo_path and asked can_view_avatar(), and
+-- its fixtures put a path on that column. 0022 moved photos into profile_photos
+-- and rewrote the function, so those fixtures read as "no photo" and two of the
+-- five assertions would have failed. The fixtures below are the 0022 equivalent
+-- of the same situations, and the assertions are unchanged.
+--
+-- THE ROLE MUST BE RESET BEFORE THE ASSERTIONS. The last probe runs as `anon`,
+-- and the assertions append to a temp table that anon cannot write: the first
+-- run of this file died with 42501 on `_tap` for exactly that reason.
 
 create extension if not exists pgtap with schema extensions;
 
@@ -34,8 +46,8 @@ select plan(5);
 -- ---------------------------------------------------------------------------
 -- Fixtures
 --
---   A  artist, has a photo      — the path other members should be able to read
---   M  member, not an artist    — has a photo nobody else may read
+--   A  artist, photo for everyone  — the path other members should be able to read
+--   M  member, not an artist       — a photo set to Hidden: nobody else may read it
 --   X  signed in, no profile
 --
 -- Ids are all valid hex: 'g' or 'z' in a uuid literal is a cast error, not a
@@ -68,20 +80,27 @@ values
    now(), now(), now());
 
 -- X is deliberately absent: the outsider has a session and no profile.
---
--- Both paths satisfy profiles_photo_path_shape: the folder segment equals the
--- owner's id, and the file is a 36-character name ending in .webp.
-insert into public.profiles (id, display_name, photo_path)
+insert into public.profiles (id, display_name)
 values
-  ('8a8a1111-0000-0000-0000-000000000001', 'Artist A',
-   '8a8a1111-0000-0000-0000-000000000001/'
-     || 'aaaaaaaa-0000-0000-0000-000000000001.webp'),
-  ('8b8b2222-0000-0000-0000-000000000002', 'Member M',
-   '8b8b2222-0000-0000-0000-000000000002/'
-     || 'bbbbbbbb-0000-0000-0000-000000000002.webp')
+  ('8a8a1111-0000-0000-0000-000000000001', 'Artist A'),
+  ('8b8b2222-0000-0000-0000-000000000002', 'Member M')
 on conflict (id) do update
-  set display_name = excluded.display_name,
-      photo_path   = excluded.photo_path;
+  set display_name = excluded.display_name;
+
+-- Photos live in profile_photos since 0022, which has NO client grants, so this
+-- runs as the owner. `path` is GENERATED as <user_id>/<id>.webp, and the ids
+-- here are chosen so the generated paths are exactly the strings the
+-- assertions compare against, as they were when the column held them by hand.
+--
+-- M's photo is HIDDEN. Before 0022 "a photo nobody else may read" was the
+-- default for a non-artist; the default is now Everyone, so the same situation
+-- has to be said out loud.
+insert into public.profile_photos (id, user_id, position, visibility)
+values
+  ('aaaaaaaa-0000-0000-0000-000000000001',
+   '8a8a1111-0000-0000-0000-000000000001', 1, 'everyone'),
+  ('bbbbbbbb-0000-0000-0000-000000000002',
+   '8b8b2222-0000-0000-0000-000000000002', 1, 'hidden');
 
 insert into public.artists (id, artist_name)
 values ('8a8a1111-0000-0000-0000-000000000001', 'Artist A')
@@ -204,9 +223,9 @@ grant execute on function public._probe_count(text, text) to anon, authenticated
 -- ---------------------------------------------------------------------------
 -- 1. A member reads an artist's path — caller M
 --
--- M is a member and A is an artist, so can_view_avatar(A) is true. Asserting
--- the exact string, not just "not null": a function that returned the caller's
--- own path here would pass a null check.
+-- A's photo is set to Everyone, so can_view_photo() lets any member see it.
+-- Asserting the exact string, not just "not null": a function that returned the
+-- caller's own path here would pass a null check.
 -- ---------------------------------------------------------------------------
 set local request.jwt.claims =
   '{"sub":"8b8b2222-0000-0000-0000-000000000002","role":"authenticated"}';
@@ -224,11 +243,11 @@ select public._probe_count(
 );
 
 -- ---------------------------------------------------------------------------
--- 2. A member gets null for a non-artist — caller A
+-- 2. A member gets null for somebody's hidden photo — caller A
 --
--- M owns a photo but is not an artist, and A is not M, so the answer is null.
--- Asking this as M would return M's own path through the owner branch and
--- prove nothing.
+-- M owns a photo set to Hidden, and A is not M, so the answer is null. Asking
+-- this as M would return M's own path through the owner branch and prove
+-- nothing.
 -- ---------------------------------------------------------------------------
 set local request.jwt.claims =
   '{"sub":"8a8a1111-0000-0000-0000-000000000001","role":"authenticated"}';
@@ -264,7 +283,7 @@ select public._probe_count(
 -- 4. A signed-in session with no profile gets null — caller X
 --
 -- X passes the grant but fails is_member(), which is the first branch of
--- can_view_avatar(). Even an artist's path is out of reach.
+-- can_view_photo(). Even an Everyone photo is out of reach.
 -- ---------------------------------------------------------------------------
 set local request.jwt.claims =
   '{"sub":"8c8c3333-0000-0000-0000-000000000003","role":"authenticated"}';
@@ -293,7 +312,13 @@ select public._probe(
 
 -- ---------------------------------------------------------------------------
 -- Assertions
+--
+-- The last probe above ran as anon. _tap is a temp table owned by the session's
+-- own role, which anon cannot write, so without this the first INSERT below
+-- fails with 42501. The same reset sits before the assertions in 04-07 and 09-14.
 -- ---------------------------------------------------------------------------
+reset role;
+
 -- Evidence: who each probe ran as, taken from what _probe() recorded at
 -- execution time. A TAP diagnostic, not a test — it adds nothing to the plan.
 insert into _tap (line)
@@ -318,7 +343,7 @@ insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'member_gets_null_for_nonartist'),
   '1',
-  'a member gets null for a non-artist''s photo'
+  'a member gets null for somebody else''s hidden photo'
 );
 
 insert into _tap (line)
