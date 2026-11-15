@@ -31,6 +31,9 @@ const PUBLIC_PREFIXES = [
 /** The consent interstitial. Reachable while the terms gate is firing. */
 const ACCEPT_TERMS = "/accept-terms";
 
+/** What a suspended member sees, and the only screen they can reach. */
+const SUSPENDED = "/suspended";
+
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
@@ -77,6 +80,37 @@ export async function proxy(request: NextRequest) {
 
   if (!profile) {
     return redirectTo(request, response, "/signup", pathname, "invite_required");
+  }
+
+  // ---------------------------------------------------------------------
+  // Suspension gate (0030).
+  //
+  // A suspended member can reach exactly one screen. It is FIRST, before the
+  // consent and onboarding gates, for the same reason consent comes before the
+  // name: those gates ask somebody to USE the service, and a suspended member
+  // has been told they cannot. Sending them to /accept-terms or /profile would
+  // be asking them to do something every call behind it now refuses.
+  //
+  // This is the screen, not the boundary. is_member() is false for a suspended
+  // member (0030), so every policy and function refuses them whatever this file
+  // does; the gate is what makes that read as a sentence instead of a broken
+  // page. /terms, /privacy and /auth (sign out) are public, so they are reached
+  // before this point and stay reachable.
+  //
+  // The other direction too: somebody whose suspension has been lifted who opens
+  // /suspended goes to the feed, not to a page that is no longer true.
+  //
+  // A redirect, not a rewrite, and no `next`: there is nothing to come back to
+  // until an admin lifts it, and when they do the feed is the right place.
+  // ---------------------------------------------------------------------
+  if (profile.suspended_at) {
+    return pathname === SUSPENDED
+      ? response
+      : redirectTo(request, response, SUSPENDED, pathname, undefined, false);
+  }
+
+  if (pathname === SUSPENDED) {
+    return redirectTo(request, response, "/feed", pathname, undefined, false);
   }
 
   // ---------------------------------------------------------------------

@@ -74,3 +74,100 @@ export function declineEmail(artistName: string): Email {
     ].join("\n"),
   };
 }
+
+// ---------------------------------------------------------------------------
+// What an OWNER is told when a manager or an admin acts on a report (0030)
+//
+// Six plain-text notices, sent by the /admin/reports action with a reply-to of
+// APPLICATIONS_NOTIFY_EMAIL. They name the ITEM and never the reporter, the
+// report, what it said or how many there were: the owner is told what happened
+// to their thing and how to contest it, and that is all.
+//
+// The subject lines are fixed. The track title is the only value a person
+// chose, and it goes in the body: tracks_title_no_control (0009) refuses control
+// characters, and the message goes as JSON to an HTTP API, so there is no header
+// to inject into either way.
+// ---------------------------------------------------------------------------
+
+const CONTEST =
+  "If you think this is a mistake, reply to this email and tell us why.";
+
+export function trackTakedownEmail(title: string): Email {
+  return {
+    subject: "One of your Ohun tracks was taken down",
+    text: [
+      `Your track "${title}" was taken down after a report.`,
+      "",
+      "It is hidden from everyone else for now, and you cannot edit or remove it while it is down.",
+      "",
+      CONTEST,
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}
+
+/** `label` is "photo 2": the slot, as the app numbers them. */
+export function photoTakedownEmail(label: string): Email {
+  return {
+    subject: "One of your Ohun photos was removed",
+    text: [
+      `Your ${label} was removed after a report.`,
+      "",
+      "Nobody else can see it, and you cannot change that slot while it is removed.",
+      "",
+      CONTEST,
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}
+
+/** The fact, and how to contest it. No reason is given or implied. */
+export function suspensionEmail(): Email {
+  return {
+    subject: "Your Ohun account is suspended",
+    text: [
+      "Your Ohun account is suspended.",
+      "",
+      "While it is suspended, nobody on Ohun can see your profile, photos or music.",
+      "",
+      "Reply to this email if you think this is a mistake.",
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}
+
+export function trackRestoredEmail(title: string): Email {
+  return {
+    subject: "Your Ohun track is back",
+    text: [
+      `Your track "${title}" is back. Everyone can see it again.`,
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}
+
+export function photoRestoredEmail(label: string): Email {
+  return {
+    subject: "Your Ohun photo is back",
+    text: [
+      `Your ${label} is back, and it is visible to the people it was before.`,
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}
+
+export function suspensionLiftedEmail(): Email {
+  return {
+    subject: "Your Ohun account is active again",
+    text: [
+      "Your Ohun account is active again. Everything is as you left it.",
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}

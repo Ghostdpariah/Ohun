@@ -35,10 +35,18 @@ export type SendResult =
   | { ok: true }
   | { ok: false; reason: "not_configured" | "refused" | "unreachable" };
 
+/**
+ * `replyTo` is where a reply goes. The notices a manager's action sends (a
+ * takedown, a suspension, a reversal) set it to APPLICATIONS_NOTIFY_EMAIL, so an
+ * owner who writes back reaches a person: the suspended screen says "reply to
+ * the email", and a reply to a no-reply sender would go nowhere. Null or absent
+ * means no header, which is what the application emails have always done.
+ */
 export async function sendEmail(
   to: string,
   subject: string,
   text: string,
+  replyTo: string | null = null,
 ): Promise<SendResult> {
   const env = emailEnv();
 
@@ -60,6 +68,7 @@ export async function sendEmail(
         to: [to],
         subject,
         text,
+        ...(replyTo ? { reply_to: replyTo } : {}),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       // Nothing about a POST to a third party should be cached or retried by

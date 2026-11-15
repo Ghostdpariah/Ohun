@@ -56,6 +56,12 @@ export const SCHEMA_CONTRACT = {
       // my_connections(), and only for a mutual pair.
       "whatsapp",
       "instagram",
+      // 0030, applied. Own row only, like every other column here. The proxy
+      // reads it to send a suspended member to /suspended before any other
+      // gate. It is in NO column grant, so no client can write it: only
+      // suspend_member() and lift_suspension() do, through
+      // private.write_suspension().
+      "suspended_at",
     ],
     // Every column 0016 added is written by a SECURITY DEFINER function; none
     // is client-writable, and is_manager must never become so. The two handle

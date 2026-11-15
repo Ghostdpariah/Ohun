@@ -10,6 +10,7 @@ type Row = { label: string; value?: string; href?: string };
 const MANAGER_ROWS: Row[] = [
   { label: "Manage invite links", href: "/admin/links" },
   { label: "Artist requests", href: "/admin/artist-requests" },
+  { label: "Reports", href: "/admin/reports" },
 ];
 
 // Both were inert placeholders until /terms and /privacy existed.
