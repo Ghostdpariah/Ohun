@@ -101,7 +101,9 @@ type PlayerContextValue = {
    * deleted the follow and will refuse their tracks from now on; this makes the
    * player agree at once instead of on the next load: the follow is dropped, the
    * artist's tracks leave the queue, and a track of theirs that is playing is
-   * stopped.
+   * stopped. In the matches band it is also removed from the next shuffle and
+   * from the feed queue the band will put back, and a track of theirs playing in
+   * the band is skipped to the next one rather than stopped.
    */
   forgetArtist: (artistId: string) => void;
 };
@@ -1168,28 +1170,77 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   // -------------------------------------------------------------------------
   // A block, as far as the player is concerned (0029)
   // -------------------------------------------------------------------------
-  const forgetArtist = useCallback((artistId: string) => {
-    if (followedIdsRef.current.has(artistId)) {
-      const next = new Set(followedIdsRef.current);
-      next.delete(artistId);
-      followedIdsRef.current = next;
-      setFollowedIdsState(next);
-    }
+  const forgetArtist = useCallback(
+    (artistId: string) => {
+      const theirs = (track: PlayerTrack) => track.artist_id === artistId;
 
-    const kept = queueRef.current.filter(
-      (track) => track.artist_id !== artistId,
-    );
+      if (followedIdsRef.current.has(artistId)) {
+        const next = new Set(followedIdsRef.current);
+        next.delete(artistId);
+        followedIdsRef.current = next;
+        setFollowedIdsState(next);
+      }
 
-    if (kept.length !== queueRef.current.length) {
-      queueSignatureRef.current = kept.map((track) => track.id).join(",");
-      queueRef.current = kept;
-      setQueueState(kept);
-    }
+      const before = queueRef.current;
+      const playingTheirs = currentSnapshotRef.current?.artist_id === artistId;
+      const inBand = modeRef.current === "ambient";
 
-    // Stopping goes through the same door a cleared player always uses: with no
-    // current id the source effect empties the element and clears `current`, so
-    // the mini-player goes with it.
-    if (currentSnapshotRef.current?.artist_id === artistId) {
+      // Where the band goes next if one of THEIR tracks is playing in it: the
+      // first track after it, in the order it was going to play, that is not
+      // theirs. Worked out BEFORE the queue is pruned, because afterwards the
+      // playing track is no longer in it to find a position from.
+      let successor: PlayerTrack | null = null;
+      if (playingTheirs && inBand) {
+        const at = before.findIndex((track) => track.id === currentIdRef.current);
+        successor =
+          at === -1
+            ? null
+            : (before.slice(at + 1).find((track) => !theirs(track)) ?? null);
+      }
+
+      const kept = before.filter((track) => !theirs(track));
+
+      if (kept.length !== before.length) {
+        queueSignatureRef.current = kept.map((track) => track.id).join(",");
+        queueRef.current = kept;
+        setQueueState(kept);
+      }
+
+      // The band keeps two more copies of tracks that have not played yet: the
+      // next shuffle, fetched early, and the feed queue it will put back when
+      // the member leaves. Both are cleaned, or a blocked artist's track would
+      // arrive with the next reshuffle or the next return to the feed.
+      if (prefetchedRef.current) {
+        const fresh = prefetchedRef.current.filter((track) => !theirs(track));
+        prefetchedRef.current = fresh.length > 0 ? fresh : null;
+      }
+
+      const saved = savedFeedRef.current;
+      if (saved) {
+        savedFeedRef.current = {
+          ...saved,
+          queue: saved.queue.filter((track) => !theirs(track)),
+          current: saved.current && theirs(saved.current) ? null : saved.current,
+        };
+      }
+
+      if (!playingTheirs) return;
+
+      if (inBand) {
+        // Skipped, not stopped: a band that fell silent because somebody was
+        // blocked is the silent stop it promises never to be. Silence NOW, then
+        // the next track, or a fresh shuffle if nothing is left to play.
+        audioRef.current?.pause();
+
+        if (successor) start(successor.id);
+        else void continueAmbient();
+
+        return;
+      }
+
+      // Stopping goes through the same door a cleared player always uses: with
+      // no current id the source effect empties the element and clears
+      // `current`, so the mini-player goes with it.
       audioRef.current?.pause();
       loadedIdRef.current = null;
       currentIdRef.current = null;
@@ -1197,8 +1248,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       hasPlayedRef.current = false;
       accumulatedRef.current = 0;
       setCurrentId(null);
-    }
-  }, []);
+    },
+    [continueAmbient, start],
+  );
 
   // -------------------------------------------------------------------------
   // Keep the id ref in step with state, for handlers created before a render.
