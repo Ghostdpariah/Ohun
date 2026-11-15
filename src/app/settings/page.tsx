@@ -103,8 +103,7 @@ export default async function SettingsPage() {
       value: "Per photo",
       href: "/profile",
     },
-    // Blocked people is still a stub — it lands in M5.
-    { label: "Blocked people" },
+    { label: "Blocked people", href: "/settings/blocked" },
   ];
 
   return (

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { ArtistActions } from "@/components/artist/artist-actions";
+import { ArtistOptions } from "@/components/artist/artist-options";
 import { BackButton } from "@/components/back-button";
 import { DatabaseError } from "@/components/database-error";
 import { FeedTrackRow } from "@/components/feed/feed-track-row";
@@ -78,10 +79,14 @@ export default async function ArtistPage({
     <div className="pb-4">
       <QueueSource tracks={queue} label={artistName} />
 
-      {/* Back only. The more-options control waits for the report sheet in M5
-          rather than shipping as a button that does nothing. */}
-      <header className="flex h-[72px] items-center px-5 pt-3">
+      {/* Back, and the more-options control. It is not drawn on your own page:
+          you cannot block yourself. It opens Block only until reports land
+          (0030); a Report row that went nowhere would be worse than none. */}
+      <header className="flex h-[72px] items-center justify-between px-5 pt-3">
         <BackButton label="Back" />
+        {isSelf ? null : (
+          <ArtistOptions artistId={artistId} artistName={artistName} />
+        )}
       </header>
 
       <div className="px-5">

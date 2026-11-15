@@ -97,7 +97,7 @@ The Connections badge on the matches screen shows the TOTAL number of connection
 
 The expanded card never shows a count of hidden or Matches-only photos. "Some photos only unlock if you both say hi" is the whole of what it says.
 
-"Report or block" on the expanded card was held back until M5, because the sheet it opens did not exist and a button that goes nowhere is worse than none. M5 turns it on.
+"Report or block" on the expanded card was held back until M5, because the sheet it opens did not exist and a button that goes nowhere is worse than none. M5 turns it on. Built 2026-11-15 as "Block <name>" only, opening the block confirmation directly; it becomes "Report or block", opening the options sheet, when 0030 lands.
 
 APP-LAYER RULINGS, 2026-11-14, after the staleness audit of the M4 scope against 0027 and the code:
 

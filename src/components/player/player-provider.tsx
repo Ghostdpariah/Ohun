@@ -96,6 +96,14 @@ type PlayerContextValue = {
   /** Any track, from a row heart or the Now Playing button. */
   toggleSaved: (trackId: string) => void;
   toggleFollow: (artistId: string) => void;
+  /**
+   * Called after the member blocks an artist (0029). The database has already
+   * deleted the follow and will refuse their tracks from now on; this makes the
+   * player agree at once instead of on the next load: the follow is dropped, the
+   * artist's tracks leave the queue, and a track of theirs that is playing is
+   * stopped.
+   */
+  forgetArtist: (artistId: string) => void;
 };
 
 type AmbientControls = {
@@ -1158,6 +1166,41 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   );
 
   // -------------------------------------------------------------------------
+  // A block, as far as the player is concerned (0029)
+  // -------------------------------------------------------------------------
+  const forgetArtist = useCallback((artistId: string) => {
+    if (followedIdsRef.current.has(artistId)) {
+      const next = new Set(followedIdsRef.current);
+      next.delete(artistId);
+      followedIdsRef.current = next;
+      setFollowedIdsState(next);
+    }
+
+    const kept = queueRef.current.filter(
+      (track) => track.artist_id !== artistId,
+    );
+
+    if (kept.length !== queueRef.current.length) {
+      queueSignatureRef.current = kept.map((track) => track.id).join(",");
+      queueRef.current = kept;
+      setQueueState(kept);
+    }
+
+    // Stopping goes through the same door a cleared player always uses: with no
+    // current id the source effect empties the element and clears `current`, so
+    // the mini-player goes with it.
+    if (currentSnapshotRef.current?.artist_id === artistId) {
+      audioRef.current?.pause();
+      loadedIdRef.current = null;
+      currentIdRef.current = null;
+      currentSnapshotRef.current = null;
+      hasPlayedRef.current = false;
+      accumulatedRef.current = 0;
+      setCurrentId(null);
+    }
+  }, []);
+
+  // -------------------------------------------------------------------------
   // Keep the id ref in step with state, for handlers created before a render.
   // -------------------------------------------------------------------------
   useEffect(() => {
@@ -1212,6 +1255,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       seek,
       toggleSaved,
       toggleFollow,
+      forgetArtist,
     }),
     [
       queue,
@@ -1237,6 +1281,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       seek,
       toggleSaved,
       toggleFollow,
+      forgetArtist,
     ],
   );
 

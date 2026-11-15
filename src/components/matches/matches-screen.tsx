@@ -18,6 +18,7 @@ import {
 } from "@/components/matches/matches-header";
 import { MutualPanel } from "@/components/matches/mutual-panel";
 import { usePlayer } from "@/components/player/player-provider";
+import { BlockConfirmSheet } from "@/components/safety/block-confirm-sheet";
 import type { PlayerTrack } from "@/components/player/queue";
 import {
   fetchAmbientQueue,
@@ -108,6 +109,8 @@ export function MatchesScreen({
   const [photoIndex, setPhotoIndex] = useState(0);
   const [view, setView] = useState<"stack" | "expanded">("stack");
   const [mutual, setMutual] = useState<MutualState | null>(null);
+  /** The card whose block confirmation is open, or null. */
+  const [blocking, setBlocking] = useState<MatchCardData | null>(null);
   const [connectionCount, setConnectionCount] = useState(initialConnectionCount);
   const [details, setDetails] = useState<Record<string, DetailState>>(
     initialDetails,
@@ -291,6 +294,25 @@ export function MatchesScreen({
   }
 
   // -------------------------------------------------------------------------
+  // Blocking
+  // -------------------------------------------------------------------------
+  /**
+   * The block is in place. The card leaves the stack and the member lands on the
+   * next one, with no reload: the same move a pass makes, minus the decision. No
+   * decision is recorded, and none is needed: the cached offer stays in the
+   * table and is filtered on every read (0029), so it cannot come back.
+   */
+  function blocked(offerId: string) {
+    setBlocking(null);
+    setHiFailed(false);
+    setView("stack");
+    setRemaining((current) =>
+      current.filter((item) => item.offerId !== offerId),
+    );
+    setPhotoIndex(0);
+  }
+
+  // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
   if (mutual) {
@@ -322,7 +344,19 @@ export function MatchesScreen({
           onBack={() => setView("stack")}
           onDecide={decide}
           onPhotoError={photoFailed}
+          onBlock={() => setBlocking(card)}
         />
+
+        {blocking ? (
+          <BlockConfirmSheet
+            open
+            source="offer"
+            refId={blocking.offerId}
+            displayName={blocking.displayName}
+            onClose={() => setBlocking(null)}
+            onBlocked={() => blocked(blocking.offerId)}
+          />
+        ) : null}
       </div>
     );
   }

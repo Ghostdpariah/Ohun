@@ -18,7 +18,7 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 | now-playing-*.html | Full-screen player: seek bar, prev / play / next, follow, save, share, queue |
 | chart-*.html | Weekly OAU chart with rank movement |
 | matches-*.html | The match stack: ambient music band at the top, a swipeable card with a photo carousel and a music-only reason, ✓ and ✗ buttons, and a Connections pill carrying the total number of connections |
-| match-expanded-*.html | A card opened up: all visible photos, what they are here for, what you share (artists, a song, genres), and the "Tap to play" fallback state of the music band. "Report or block" is drawn but not built until M5 |
+| match-expanded-*.html | A card opened up: all visible photos, what they are here for, what you share (artists, a song, genres), and the "Tap to play" fallback state of the music band. "Report or block" is built as "Block <name>" until 0030 adds reports |
 | match-mutual-*.html | Matched: both photos, WhatsApp and Instagram buttons, and "Keep swiping". The only moment handles appear outside Connections |
 | connections-*.html | People you matched with, newest first, with a one-line shared-music summary and a button per handle they have. A row with no handle says so |
 | matches-empty-*.html | The stack is finished: "You've seen everyone for now", with "Add to your taste" and "See your connections" |

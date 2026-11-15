@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, MessageSquare } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
+import { ConnectionRow } from "@/components/matches/connection-row";
 import { getConnections } from "@/lib/matches/queries";
 import { instagramUrl, whatsappUrl } from "@/lib/matches/handles";
 import { timeAgo } from "@/lib/time";
@@ -17,10 +18,12 @@ export const metadata: Metadata = {
  * appears, and my_connections() (0027) returns a row only for a MUTUAL pair.
  * There is no way to reach this list with a handle that was not given.
  *
- * It is a server component end to end: the handles become plain links here and
- * are never handed to client code. Each link is built from a value the
+ * It is a server component: the handles become plain links here and are never
+ * handed to client code as props. Each link is built from a value the
  * database's own pattern has already accepted, so nothing can break out of the
- * URL.
+ * URL. The one client piece is ConnectionRow, which wraps a row's server-
+ * rendered contents to add the ⋯ and the block sheets (0029) and receives no
+ * handle: only the connection id and the name.
  *
  * The line under each name says when the pair connected, not what they share:
  * a connection's shared music is not in my_connections(), and the design was
@@ -80,9 +83,10 @@ export default async function ConnectionsPage() {
             const instagramLink = instagramUrl(connection.instagram);
 
             return (
-              <li
+              <ConnectionRow
                 key={connection.connectionId}
-                className="flex items-center gap-3 rounded-[18px] bg-surface-1 p-3"
+                connectionId={connection.connectionId}
+                displayName={connection.displayName}
               >
                 <div className="size-[52px] shrink-0 overflow-hidden rounded-full">
                   {connection.photoUrl ? (
@@ -138,7 +142,7 @@ export default async function ConnectionsPage() {
                     </a>
                   ) : null}
                 </div>
-              </li>
+              </ConnectionRow>
             );
           })}
         </ul>

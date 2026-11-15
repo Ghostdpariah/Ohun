@@ -7,6 +7,7 @@ import {
   IntentChips,
   showsMutualOnlyIntent,
 } from "@/components/matches/intent-chips";
+import { firstName } from "@/lib/blocks/names";
 import type { MatchCardData, MatchDetail } from "@/lib/matches/types";
 
 type Props = {
@@ -17,6 +18,8 @@ type Props = {
   onBack: () => void;
   onDecide: (decision: "pass" | "hi") => void;
   onPhotoError: (index: number) => void;
+  /** Opens the block confirmation for this card. */
+  onBlock: () => void;
 };
 
 /**
@@ -27,11 +30,14 @@ type Props = {
  * makes no second call for the data; the parent only signs the remaining photo
  * URLs, which is the one thing still missing (ruling A2).
  *
- * Two things the design draws are deliberately not here:
+ * Two things the design draws are not here, or not all of it:
  *   * a count of hidden or Matches-only photos. "Some photos only unlock if you
  *     you match" is the whole of what it says, constant for every card.
- *   * "Report or block". The sheet it opens does not exist until M5, and a
- *     button that goes nowhere is worse than none.
+ *   * "Report or block" is "Block" for now. Reports land in 0030, and a button
+ *     that goes nowhere is worse than none, so the entry says only what it can
+ *     do. It opens the block confirmation directly: a sheet holding one row
+ *     would be a tap to reach a tap. When Report arrives, this becomes the
+ *     "Report or block" entry and opens the options sheet.
  */
 export function MatchExpanded({
   card,
@@ -40,6 +46,7 @@ export function MatchExpanded({
   onBack,
   onDecide,
   onPhotoError,
+  onBlock,
 }: Props) {
   const [shown, setShown] = useState(0);
 
@@ -221,6 +228,14 @@ export function MatchExpanded({
           ) : null}
         </div>
       ) : null}
+
+      <button
+        type="button"
+        onClick={onBlock}
+        className="mx-auto mt-4 flex h-11 items-center px-3 text-sm font-bold text-muted underline"
+      >
+        Block {firstName(card.displayName)}
+      </button>
 
       <div className="sticky bottom-0 -mx-5 mt-6 border-t border-border bg-bg px-5 pb-5 pt-3.5">
         <DecisionButtons name={card.displayName} onDecide={onDecide} />
