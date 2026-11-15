@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BlockConfirmSheet } from "@/components/safety/block-confirm-sheet";
 import { OptionsButton } from "@/components/safety/options-button";
 import { OptionsSheet } from "@/components/safety/options-sheet";
+import { ReportSheet } from "@/components/safety/report-sheet";
 import { firstName } from "@/lib/blocks/names";
 
 type Props = {
@@ -33,9 +34,9 @@ type Props = {
  */
 export function ConnectionRow({ connectionId, displayName, children }: Props) {
   const router = useRouter();
-  const [stage, setStage] = useState<"closed" | "options" | "confirm">(
-    "closed",
-  );
+  const [stage, setStage] = useState<
+    "closed" | "options" | "report" | "confirm"
+  >("closed");
   const [gone, setGone] = useState(false);
 
   if (gone) return null;
@@ -58,10 +59,32 @@ export function ConnectionRow({ connectionId, displayName, children }: Props) {
       <OptionsSheet
         open={stage === "options"}
         title={displayName}
+        onReport={() => setStage("report")}
+        reportLabel={`Report ${first}`}
+        reportHint={`Tell us something’s wrong. ${first} won’t know it was you.`}
         blockLabel={`Block ${first}`}
         blockHint={`Ends your connection for good. ${first} isn’t told.`}
         onBlock={() => setStage("confirm")}
         onClose={() => setStage("closed")}
+      />
+
+      <ReportSheet
+        open={stage === "report"}
+        kind="person"
+        source="connection"
+        refId={connectionId}
+        name={displayName}
+        onClose={() => setStage("closed")}
+        onFinished={({ alsoBlocked }) => {
+          setStage("closed");
+
+          // Blocking in the same call takes the row out, after "Report sent"
+          // has been read.
+          if (alsoBlocked) {
+            setGone(true);
+            router.refresh();
+          }
+        }}
       />
 
       <BlockConfirmSheet

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AudioLines, Heart } from "lucide-react";
 import { CoverArt } from "@/components/cover-art";
 import { usePlayer } from "@/components/player/player-provider";
+import { TrackReportButton } from "@/components/safety/track-report-button";
 
 type FeedTrackRowProps = {
   track: {
@@ -31,6 +32,8 @@ type FeedTrackRowProps = {
  * The artist link is `min-h-11` — a 44 px tap target — because it sits directly
  * under a title that also plays. Without the height, a slightly low tap on the
  * name would start the track instead of opening the artist.
+ *
+ * The ⋯ after the heart opens "Report <track>" (TrackReportButton).
  *
  * The heart flips on the database response, not on the tap: the provider keeps
  * a per-track pending set, so this heart shows a pending state while its write
@@ -123,6 +126,14 @@ export function FeedTrackRow({ track, showArtist = true }: FeedTrackRowProps) {
           className={saved ? "fill-saved text-saved" : "text-muted"}
         />
       </button>
+
+      {/* The ⋯: report this track. Not drawn on your own. */}
+      <TrackReportButton
+        trackId={track.id}
+        title={track.title}
+        artistId={track.artist_id}
+        artistName={track.artist_name}
+      />
     </div>
   );
 }

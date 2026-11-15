@@ -6,6 +6,7 @@ import { usePlayer } from "@/components/player/player-provider";
 import { BlockConfirmSheet } from "@/components/safety/block-confirm-sheet";
 import { OptionsButton } from "@/components/safety/options-button";
 import { OptionsSheet } from "@/components/safety/options-sheet";
+import { ReportSheet } from "@/components/safety/report-sheet";
 
 type Props = {
   /** artists.id: public by design, and the handle block_member() takes. */
@@ -30,9 +31,9 @@ type Props = {
 export function ArtistOptions({ artistId, artistName }: Props) {
   const router = useRouter();
   const { forgetArtist } = usePlayer();
-  const [stage, setStage] = useState<"closed" | "options" | "confirm">(
-    "closed",
-  );
+  const [stage, setStage] = useState<
+    "closed" | "options" | "report" | "confirm"
+  >("closed");
 
   return (
     <>
@@ -45,10 +46,32 @@ export function ArtistOptions({ artistId, artistName }: Props) {
       <OptionsSheet
         open={stage === "options"}
         title={artistName}
+        onReport={() => setStage("report")}
+        reportLabel={`Report ${artistName}`}
+        reportHint="For a track, use the ⋯ on that track instead."
         blockLabel={`Block ${artistName}`}
         blockHint="Their music and page disappear for you, and you for them. You’ll unfollow."
         onBlock={() => setStage("confirm")}
         onClose={() => setStage("closed")}
+      />
+
+      <ReportSheet
+        open={stage === "report"}
+        kind="person"
+        source="artist"
+        refId={artistId}
+        name={artistName}
+        onClose={() => setStage("closed")}
+        onFinished={({ alsoBlocked }) => {
+          setStage("closed");
+
+          // The same ending as a block: the artist is gone from this member's
+          // Ohun, so the page they are on would 404 under them.
+          if (alsoBlocked) {
+            forgetArtist(artistId);
+            router.replace("/feed");
+          }
+        }}
       />
 
       <BlockConfirmSheet

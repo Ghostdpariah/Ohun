@@ -90,6 +90,42 @@ export function PhotoSlotCard({
     }
   }
 
+  // Taken down after a report (0030). A frozen slot: nothing here can change it,
+  // and the database refuses all of it (P0065), so no control is drawn at all.
+  // Rendered before anything that uses the file input, so a removed slot has no
+  // way to start an upload.
+  if (photo?.takenDown) {
+    return (
+      <div>
+        <div
+          role="img"
+          aria-label={`Photo ${slot}, removed after a report`}
+          className="relative flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-[18px] border-2 border-dashed border-danger px-2 text-center"
+        >
+          <ImageOff
+            aria-hidden="true"
+            size={22}
+            strokeWidth={2}
+            className="text-text"
+          />
+          <span className="text-[12px] font-extrabold leading-[1.25]">
+            Removed after a report
+          </span>
+
+          {isPrimary ? (
+            <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-accent-fill px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.4px] text-on-accent">
+              Main
+            </span>
+          ) : null}
+        </div>
+
+        <p className="mt-2 flex h-11 items-center px-1 text-[11px] font-bold text-muted">
+          Can’t be changed
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="relative aspect-square w-full">

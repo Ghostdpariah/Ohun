@@ -58,15 +58,28 @@ export default async function MatchesPage({
     const slots: NoPhotoSlot[] =
       photos.status === "ok"
         ? photos.data.slice(0, 3).map((slot) =>
-            slot ? { url: slot.url, visibility: slot.visibility } : null,
+            slot
+              ? {
+                  url: slot.url,
+                  visibility: slot.visibility,
+                  takenDown: slot.takenDown,
+                }
+              : null,
           )
         : [null, null, null];
+
+    // The removed variant (0030): a photo was taken down after a report, and
+    // that is why nothing is set to Everyone. Read from all six slots, because
+    // the removed one need not be among the three drawn.
+    const removed =
+      photos.status === "ok" &&
+      photos.data.some((slot) => slot?.takenDown === true);
 
     return (
       <div className="px-5 pb-6">
         <MatchesHeader connectionCount={0} hidePill />
         {notice}
-        <NoPhotoState slots={slots} />
+        <NoPhotoState slots={slots} removed={removed} />
       </div>
     );
   }

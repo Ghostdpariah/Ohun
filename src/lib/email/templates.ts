@@ -171,3 +171,29 @@ export function suspensionLiftedEmail(): Email {
     ].join("\n"),
   };
 }
+
+/**
+ * Goes to US, like applicationNoticeEmail(): a new report has landed.
+ *
+ * It carries the KIND of thing and the reason a reporter chose from a closed
+ * list, and a link to the queue. It never carries who reported, and never what
+ * they wrote: that text is up to 500 characters of somebody's worst day, and an
+ * inbox is the wrong place for it. The queue shows it to the people allowed to
+ * read it.
+ */
+export function reportNoticeEmail(
+  kind: "person" | "track",
+  reasonLabel: string,
+  queueUrl: string,
+): Email {
+  return {
+    subject: `New report on Ohun: a ${kind}`,
+    text: [
+      `A member reported a ${kind} on Ohun: ${reasonLabel}.`,
+      "",
+      `Review it: ${queueUrl}`,
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}

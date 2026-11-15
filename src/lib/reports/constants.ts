@@ -107,6 +107,55 @@ export function reasonLabel(itemType: ReportItemType, reason: string): string {
   return table[reason] ?? reason;
 }
 
+/** The reasons, in the order the report sheets list them. */
+export const PERSON_REASON_KEYS = Object.keys(PERSON_REASONS);
+export const TRACK_REASON_KEYS = Object.keys(TRACK_REASONS);
+
+// ---------------------------------------------------------------------------
+// Filing a report (the reporter side)
+// ---------------------------------------------------------------------------
+
+/**
+ * The four handles file_report() takes (0030). Three are the block handles, so
+ * a client never holds a person's id: an offer (the expanded card), a connection
+ * (a Connections row) and an artist id (an artist page, public by design). The
+ * fourth is a track id, which is public too.
+ */
+export const REPORT_SOURCES = ["offer", "connection", "artist", "track"] as const;
+
+export type ReportSource = (typeof REPORT_SOURCES)[number];
+
+export function isReportSource(value: unknown): value is ReportSource {
+  return (
+    typeof value === "string" &&
+    (REPORT_SOURCES as readonly string[]).includes(value)
+  );
+}
+
+/** Mirrors reports_details_length and file_report() (0030). */
+export const REPORT_DETAILS_MAX = 500;
+
+/** What a report sheet asks the server to file. */
+export type ReportInput = {
+  source: ReportSource;
+  /** The offer, connection, artist or track id the source names. */
+  ref: string;
+  reason: string;
+  details: string;
+  /** Block them in the same transaction, as the design's checkbox does. */
+  alsoBlock: boolean;
+};
+
+export type ReportSubmitResult =
+  | { status: "ok" }
+  /** P0053: what was being reported is no longer there, or no longer visible. */
+  | { status: "gone" }
+  /** A reason or text the server refused: the sheet says which. */
+  | { status: "invalid"; field: "reason" | "details" }
+  /** P0031: not a member, or no session. */
+  | { status: "signed_out" }
+  | { status: "error" };
+
 // ---------------------------------------------------------------------------
 // The form and the URL
 // ---------------------------------------------------------------------------

@@ -125,7 +125,7 @@ export function BottomSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative w-full max-w-[480px] rounded-t-3xl bg-bg px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2.5 text-text outline-none"
+        className="relative max-h-[92dvh] w-full max-w-[480px] overflow-y-auto overscroll-contain rounded-t-3xl bg-bg px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2.5 text-text outline-none"
       >
         <div
           aria-hidden="true"

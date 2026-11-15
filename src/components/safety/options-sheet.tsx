@@ -7,6 +7,13 @@ type Props = {
   open: boolean;
   /** The person or artist the sheet is about. */
   title: string;
+  /**
+   * The Report row, drawn above Block. Absent when a surface cannot file a
+   * report, and then the sheet is Block and Cancel exactly as it was.
+   */
+  onReport?: () => void;
+  reportLabel?: string;
+  reportHint?: string;
   /** The line under "Block ...", which says what it will do on THIS screen. */
   blockHint: string;
   blockLabel: string;
@@ -17,15 +24,17 @@ type Props = {
 /**
  * The options sheet from a Connections row and from an artist page.
  *
- * It holds Block and Cancel, and nothing else, on purpose. The design also draws
- * a "Report" row above the divider; that row is not here because reports do not
- * exist yet (0030), and a row that goes nowhere is worse than none. When they
- * land it is one more button above the divider, and this file is the only place
- * it goes.
+ * Report (when the caller can file one), Block and Cancel. Report sits above a
+ * divider, Block below it, as the design draws them: the gentler act first, and
+ * the one that cannot be taken back by a manager last. A caller that passes no
+ * onReport gets the sheet it had before reports existed, with no dead row.
  */
 export function OptionsSheet({
   open,
   title,
+  onReport,
+  reportLabel,
+  reportHint,
   blockHint,
   blockLabel,
   onBlock,
@@ -38,6 +47,41 @@ export function OptionsSheet({
       <h2 id={titleId} className="mb-1.5 text-lg font-extrabold">
         {title}
       </h2>
+
+      {onReport ? (
+        <>
+          <button
+            type="button"
+            onClick={onReport}
+            className="flex min-h-[60px] w-full items-center gap-3.5 px-1 py-2 text-left"
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+            </svg>
+            <span>
+              <span className="block text-base font-extrabold">
+                {reportLabel}
+              </span>
+              <span className="mt-0.5 block text-[13px] font-medium leading-[1.35] text-muted">
+                {reportHint}
+              </span>
+            </span>
+          </button>
+
+          <div aria-hidden="true" className="h-px bg-border" />
+        </>
+      ) : null}
 
       <button
         type="button"

@@ -82,6 +82,11 @@ export function photoErrorMessage(code: string | null | undefined): string {
       return "That is not one of the visibility settings.";
     case "P0038":
       return "There is no photo in that slot. Reload and try again.";
+    // 0030: a slot that holds a photo taken down after a report is frozen. The
+    // screen no longer offers any control on one, so this is for a page left
+    // open from before it happened.
+    case "P0065":
+      return "That photo was removed after a report and can’t be changed.";
     default:
       return "We could not save that photo. Try again.";
   }

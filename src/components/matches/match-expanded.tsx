@@ -18,8 +18,8 @@ type Props = {
   onBack: () => void;
   onDecide: (decision: "pass" | "hi") => void;
   onPhotoError: (index: number) => void;
-  /** Opens the block confirmation for this card. */
-  onBlock: () => void;
+  /** Opens the options sheet for this card: Report, Block, Cancel. */
+  onOptions: () => void;
 };
 
 /**
@@ -30,14 +30,13 @@ type Props = {
  * makes no second call for the data; the parent only signs the remaining photo
  * URLs, which is the one thing still missing (ruling A2).
  *
- * Two things the design draws are not here, or not all of it:
- *   * a count of hidden or Matches-only photos. "Some photos only unlock if you
- *     you match" is the whole of what it says, constant for every card.
- *   * "Report or block" is "Block" for now. Reports land in 0030, and a button
- *     that goes nowhere is worse than none, so the entry says only what it can
- *     do. It opens the block confirmation directly: a sheet holding one row
- *     would be a tap to reach a tap. When Report arrives, this becomes the
- *     "Report or block" entry and opens the options sheet.
+ * One thing the design draws is deliberately not here: a count of hidden or
+ * Matches-only photos. "Some photos only unlock if you you match" is the whole
+ * of what it says, constant for every card.
+ *
+ * "Report or block" opens the options sheet, which is Report, Block and Cancel
+ * (it was "Block" alone, straight to the confirmation, until reports existed:
+ * a sheet of one row would have been a tap to reach a tap).
  */
 export function MatchExpanded({
   card,
@@ -46,7 +45,7 @@ export function MatchExpanded({
   onBack,
   onDecide,
   onPhotoError,
-  onBlock,
+  onOptions,
 }: Props) {
   const [shown, setShown] = useState(0);
 
@@ -231,10 +230,11 @@ export function MatchExpanded({
 
       <button
         type="button"
-        onClick={onBlock}
+        onClick={onOptions}
+        aria-haspopup="dialog"
         className="mx-auto mt-4 flex h-11 items-center px-3 text-sm font-bold text-muted underline"
       >
-        Block {firstName(card.displayName)}
+        Report or block {firstName(card.displayName)}
       </button>
 
       <div className="sticky bottom-0 -mx-5 mt-6 border-t border-border bg-bg px-5 pb-5 pt-3.5">

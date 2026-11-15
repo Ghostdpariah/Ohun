@@ -42,6 +42,17 @@ export const SLOT_VISIBILITIES = ["everyone", "matches", "hidden"] as const;
 
 export type SlotVisibility = (typeof SLOT_VISIBILITIES)[number];
 
+/**
+ * The fourth value profile_photos.visibility can hold (0030), set only by a
+ * manager's take_down_photo() and cleared only by an admin's reverse_takedown().
+ *
+ * It is NOT in SLOT_VISIBILITIES, and must not be: that array is the cycle the
+ * inline control taps through, and nobody can choose this one. It means the slot
+ * is frozen. A reader that meets it turns it into `takenDown` on the slot and
+ * never into a SlotVisibility.
+ */
+export const TAKEN_DOWN_VISIBILITY = "taken_down";
+
 /** Mirrors the column default in 0022. */
 export const DEFAULT_SLOT_VISIBILITY: SlotVisibility = "everyone";
 
@@ -76,6 +87,13 @@ export type SlotPhoto = {
   /** Short-lived signed URL, or null when signing was refused or failed. */
   url: string | null;
   visibility: SlotVisibility;
+  /**
+   * Taken down after a report (0030). The slot is frozen: no replace, no remove,
+   * no visibility control, and `url` is null because there is nothing to show.
+   * `visibility` is then "hidden", which is true of what everybody else sees and
+   * is never offered as a choice.
+   */
+  takenDown?: boolean;
 };
 
 export function isSlotVisibility(value: unknown): value is SlotVisibility {

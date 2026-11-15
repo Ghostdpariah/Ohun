@@ -19,6 +19,9 @@ import {
 import { MutualPanel } from "@/components/matches/mutual-panel";
 import { usePlayer } from "@/components/player/player-provider";
 import { BlockConfirmSheet } from "@/components/safety/block-confirm-sheet";
+import { OptionsSheet } from "@/components/safety/options-sheet";
+import { ReportSheet } from "@/components/safety/report-sheet";
+import { firstName } from "@/lib/blocks/names";
 import type { PlayerTrack } from "@/components/player/queue";
 import {
   fetchAmbientQueue,
@@ -109,8 +112,12 @@ export function MatchesScreen({
   const [photoIndex, setPhotoIndex] = useState(0);
   const [view, setView] = useState<"stack" | "expanded">("stack");
   const [mutual, setMutual] = useState<MutualState | null>(null);
-  /** The card whose block confirmation is open, or null. */
-  const [blocking, setBlocking] = useState<MatchCardData | null>(null);
+  /**
+   * The card whose sheet is open, and which one. Options leads to Report or to
+   * the block confirmation; a card that is open in none of them has no target.
+   */
+  const [target, setTarget] = useState<MatchCardData | null>(null);
+  const [sheet, setSheet] = useState<"options" | "report" | "block">("options");
   const [connectionCount, setConnectionCount] = useState(initialConnectionCount);
   const [details, setDetails] = useState<Record<string, DetailState>>(
     initialDetails,
@@ -302,8 +309,13 @@ export function MatchesScreen({
    * decision is recorded, and none is needed: the cached offer stays in the
    * table and is filtered on every read (0029), so it cannot come back.
    */
+  function closeSheets() {
+    setTarget(null);
+    setSheet("options");
+  }
+
   function blocked(offerId: string) {
-    setBlocking(null);
+    closeSheets();
     setHiFailed(false);
     setView("stack");
     setRemaining((current) =>
@@ -344,18 +356,51 @@ export function MatchesScreen({
           onBack={() => setView("stack")}
           onDecide={decide}
           onPhotoError={photoFailed}
-          onBlock={() => setBlocking(card)}
+          onOptions={() => {
+            setSheet("options");
+            setTarget(card);
+          }}
         />
 
-        {blocking ? (
-          <BlockConfirmSheet
-            open
-            source="offer"
-            refId={blocking.offerId}
-            displayName={blocking.displayName}
-            onClose={() => setBlocking(null)}
-            onBlocked={() => blocked(blocking.offerId)}
-          />
+        {target ? (
+          <>
+            <OptionsSheet
+              open={sheet === "options"}
+              title={target.displayName}
+              onReport={() => setSheet("report")}
+              reportLabel={`Report ${firstName(target.displayName)}`}
+              reportHint={`Tell us something’s wrong. ${firstName(target.displayName)} won’t know it was you.`}
+              blockLabel={`Block ${firstName(target.displayName)}`}
+              blockHint={`You won’t see each other anywhere on Ohun. ${firstName(target.displayName)} isn’t told.`}
+              onBlock={() => setSheet("block")}
+              onClose={closeSheets}
+            />
+
+            <ReportSheet
+              open={sheet === "report"}
+              kind="person"
+              source="offer"
+              refId={target.offerId}
+              name={target.displayName}
+              onClose={closeSheets}
+              onFinished={({ alsoBlocked }) => {
+                // Blocking in the same call takes the card off the stack, after
+                // "Report sent" has been read; a report alone leaves it, and the
+                // member can still pass.
+                if (alsoBlocked) blocked(target.offerId);
+                else closeSheets();
+              }}
+            />
+
+            <BlockConfirmSheet
+              open={sheet === "block"}
+              source="offer"
+              refId={target.offerId}
+              displayName={target.displayName}
+              onClose={closeSheets}
+              onBlocked={() => blocked(target.offerId)}
+            />
+          </>
         ) : null}
       </div>
     );

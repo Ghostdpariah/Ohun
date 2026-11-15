@@ -5,6 +5,7 @@ import { logServerError } from "@/lib/log";
 import { signedAvatarUrls } from "@/lib/profile/photo";
 import {
   PHOTO_SLOTS,
+  TAKEN_DOWN_VISIBILITY,
   isSlotVisibility,
   type SlotVisibility,
 } from "@/lib/profile/photo-slots";
@@ -32,6 +33,8 @@ export type PhotoSlot = {
   /** The storage key. Never sent to a client — `url` is. */
   path: string;
   visibility: SlotVisibility;
+  /** Taken down after a report (0030): frozen, and never signed. */
+  takenDown: boolean;
   /** Short-lived, or null when signing was refused or failed. */
   url: string | null;
 };
@@ -65,8 +68,13 @@ export async function getMyPhotos(): Promise<Result<PhotoGrid>> {
   const rows = (data ?? []) as MyPhotoRow[];
 
   // Signed in one batch, before the grid is assembled: six slots would
-  // otherwise be six round trips on every render.
-  const urls = await signedAvatarUrls(rows.map((row) => row.path));
+  // otherwise be six round trips on every render. A photo taken down after a
+  // report is not signed: the slot says so instead of showing it.
+  const urls = await signedAvatarUrls(
+    rows
+      .filter((row) => row.visibility !== TAKEN_DOWN_VISIBILITY)
+      .map((row) => row.path),
+  );
 
   const grid: PhotoGrid = Array.from({ length: PHOTO_SLOTS }, () => null);
 
@@ -76,14 +84,17 @@ export async function getMyPhotos(): Promise<Result<PhotoGrid>> {
     // write past the end of the array if it ever is.
     if (row.slot < 1 || row.slot > PHOTO_SLOTS) continue;
 
+    const takenDown = row.visibility === TAKEN_DOWN_VISIBILITY;
+
     grid[row.slot - 1] = {
       slot: row.slot,
       path: row.path,
+      takenDown,
       // The column is constrained, so an unknown value means the vocabulary
       // moved and this file did not. Falling back to the most restrictive
       // setting is the only safe direction to be wrong in.
       visibility: isSlotVisibility(row.visibility) ? row.visibility : "hidden",
-      url: urls.get(row.path) ?? null,
+      url: takenDown ? null : (urls.get(row.path) ?? null),
     };
   }
 

@@ -64,7 +64,13 @@ export function PhotoGrid({
               key={slot}
               slot={slot}
               photo={
-                entry ? { url: entry.url, visibility: entry.visibility } : null
+                entry
+                  ? {
+                      url: entry.url,
+                      visibility: entry.visibility,
+                      takenDown: entry.takenDown,
+                    }
+                  : null
               }
               userId={userId}
             />
