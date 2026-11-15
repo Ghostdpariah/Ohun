@@ -23,7 +23,37 @@
 - No owner is special-cased. An artist may restrict their own slot 1; artist_photo_path() then returns null and the artist page shows their initial. A rule forbidding that was written and dropped: it stopped one of four ways to end up with no picture, so it bought a speed bump and no guarantee, at the price of a control that could refuse.
 - can_view_photo() is the single place to extend (it replaced can_view_avatar() for the new table): matches land there, and M5 must make blocked pairs return false before any match branch.
 - Display names derived from an email are never shown (display_name_set); artist pages use artist_name.
-- Photos and tracks: removal through status/clear functions; takedown is manual for the beta.
+- Photos and tracks: an owner removes their own through the status and clear functions. A takedown after a report is a separate act by a manager, decided in M5 (Safety, below). It SUPERSEDES the earlier "takedown is manual for the beta".
+
+## Safety (M5)
+Decided after the M5 staleness audit. The audit itself is in the conversation record; the rulings are here. Landing order is at the end.
+
+BLOCKS
+1. A block is SILENT and SYMMETRIC, for everyone, artists included. A blocked pair never sees each other anywhere, in either direction: stacks, connections, photos, the feed, artist pages, the ambient band, plays. When a member blocks an artist the artist's music disappears for that member; when an artist blocks a member the member loses the artist's page and tracks. A block deletes the follows between the two in BOTH directions. Saves stay and are filtered, so they return with an unblock.
+2. Blocks are HISTORY. Unblocking sets unblocked_at and never deletes the row; re-blocking adds a new one. An ACTIVE block filters everything. A pair that has EVER had a block is a severed connection that never returns, even after an unblock. That rule reaches FOUR places and not one. A connection is only two mutual hi rows, and three things read them: my_connections() (the list and its handles), decide_match() (whether a hello is mutual, which is what hands handles back) and can_view_photo() (whether a matches-only photo is visible). All three must agree or the rule leaks. The fourth is my_matches(): an unblocked pair that never decided would otherwise reappear in each other's stack, where every swipe is pointless because decide_match() will never make them mutual. It is filtered both when the stack is built and on every read of it.
+3. The way in is three handles, none a person id: an offer (the expanded card), a connection (a Connections row) and an artist id (an artist page, public by design). "Blocked people" in Settings lists only the blocks the member MADE, to see and undo them. A block made of the member is never listed anywhere.
+
+REPORTS
+4. A member can report a person, a photo or a track, with a reason, and can block at the same time. One OPEN report per reporter per item. The free text is optional, required for "Something else", and at most 500 characters. The reporter is stored and is NEVER shown to a manager; only an admin can read it, in SQL. The queue groups by item with a count. The reporter is told "We review every report."
+5. A new report emails APPLICATIONS_NOTIFY_EMAIL.
+6. Nobody acts on a report about themselves or about their own content.
+7. A manager sees a hidden or taken-down item ONLY through an open report about it, never by browsing.
+
+TAKEDOWN (supersedes "manual for the beta")
+8. A manager can take down a reported track or photo from /admin/reports. Only an admin can reverse it.
+9. A track has a new status, 'taken_down', widened everywhere the closed list appears: the tracks_status_known check, the status types in src/lib/tracks/queries.ts, and the studio filters. Every SQL reader tests status = 'published', so a new value is excluded everywhere without touching them, which is why it is a status and not a column. A photo takes a new visibility value, 'taken_down', and set_photo_visibility refuses to change it. A takedowns table records the item, a snapshot of the path, the previous visibility, who acted and when. A reversal restores 'published' or the previous visibility. A taken-down item disappears from the feed, artist pages, ambient, matching and plays.
+10. The owner is emailed (src/lib/email/send.ts, reply-to APPLICATIONS_NOTIFY_EMAIL) when an item is taken down, when a member is suspended, and when either is reversed. The email names the item and never the reporter or the report text. In the app the studio and the photo slot say "Taken down after a report".
+
+SUSPENSION (new scope)
+11. A manager can suspend a member. Only an admin can lift it. Managers and admins can only be suspended by an admin, and nobody suspends themselves. A suspended member is invisible everywhere (stacks, connections, feed, artist pages, ambient) and sees a suspended screen (design/screens/suspended-*), which states the fact only, with no reason, and says to reply to the email to contest it. Suspension deletes nothing, so lifting it restores everything.
+    - Referral: redeeming a link whose OWNER is suspended is refused with the same message as an inactive link. Nothing is deactivated, and the link's own active flag is untouched.
+    - Suspended members still count toward the member cap: they hold a seat.
+    - The state is profiles.suspended_at plus a suspensions history table, both written by ONE function in one transaction.
+
+OTHER
+12. No rate limits on reports or blocks for the beta. docs/POST_BETA.md carries it.
+13. Landing order: 0029 blocks and every filter, with test 15; then the block screens; then 0030 reports, takedowns and suspension; then /admin/reports; then the owner-facing states.
+14. ACCEPTED for the beta, recorded in docs/SECURITY.md: a cover URL already issued (the bucket is public) and a signed audio link (an hour) survive a takedown until they expire.
 
 ## Matching (M4, FROZEN 2026-11-13; SQL built in 0027, app not started)
 On demand, not a weekly batch. A member opens /matches and their stack is computed then, cached for 24 hours. The cache is what makes "on demand" affordable: the scoring query runs once per person per day instead of once per screen open, and the stack a person half-worked-through is still the same stack when they come back that evening. It replaces the Friday-evening batch of about 5, which tied a person's whole week to one moment they might not open the app for.
@@ -67,7 +97,7 @@ The Connections badge on the matches screen shows the TOTAL number of connection
 
 The expanded card never shows a count of hidden or Matches-only photos. "Some photos only unlock if you both say hi" is the whole of what it says.
 
-"Report or block" on the expanded card is NOT rendered until M5. The design draws it, but the sheet it opens does not exist yet, and a button that goes nowhere is worse than none.
+"Report or block" on the expanded card was held back until M5, because the sheet it opens did not exist and a button that goes nowhere is worse than none. M5 turns it on.
 
 APP-LAYER RULINGS, 2026-11-14, after the staleness audit of the M4 scope against 0027 and the code:
 

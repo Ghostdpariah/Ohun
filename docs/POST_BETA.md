@@ -8,8 +8,9 @@ reason written down.
 ## Must have by scale
 
 - Per-artist upload rate limit (e.g. 10 uploads/hour) — the count cap was removed in beta; a rate limit on the upload path is the real abuse control at scale.
+- **Rate limits on reports and blocks.** The beta has none, and nothing stops a member filing reports or blocking people as fast as they can click, which is both an abuse route and a way to bury the review queue. check_rate_limit()'s bucket list is closed in TWO places, the guard in the function and the CHECK on signup_attempts.bucket, so a new bucket has to widen both together (0020 is the worked example).
 - **Proxy match photos through /api/match-photo/<offer_id>.** Signed URLs for match photos currently embed the candidate's profile uuid as the first path segment, leaking a stable cross-session identifier. The realistic threat is correlation (a user tracks that rank-7 today is rank-12 last week). Proxy the image through a route handler the way /api/play/[id] already proxies audio; the browser sees only an offer id. Trigger: correlation-based abuse appearing in /admin/reports (M5), or an M5-era block/report feature that would use the pattern as a signal. Cost: match-photo egress moves from Supabase direct to Vercel; measure the shift before committing.
-- **Photo verification and verified badge.** AI pose-matching (external service like Microsoft Face API, or self-hosted) with a verification flow, stored verification state, and a dispute path. Combats impersonation at scale. No badge ships without actual verification — a badge that means nothing is theater. Trigger: when impersonation complaints or catfishing reports start appearing in /admin.
+- **Photo verification and verified badge.** AI pose-matching (external service like Microsoft Face API, or self-hosted) with a verification flow, stored verification state, and a dispute path. Combats impersonation at scale. No badge ships without actual verification — a badge that means nothing is theater. Trigger: when impersonation complaints or catfishing reports start appearing in /admin/reports (M5).
 
 ## Should have for growth and retention
 
