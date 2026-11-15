@@ -1,16 +1,24 @@
 -- pgTAP: redeem_invite core behaviour.
 --
--- Run in the Supabase SQL editor:
+-- Run in the Supabase SQL editor, in a new tab:
 --
 --   begin;
 --   <paste this whole file>
 --
--- The leading `begin;` is still required -- without it every statement
--- autocommits and the fixtures survive -- but the file now ENDS WITH ROLLBACK,
--- so you do not type that half yourself. Tests 04-08 self-close a different
--- way: they end by raising, which aborts the transaction.
+-- The leading `begin;` is required: without it every statement autocommits and
+-- the fixtures survive. You do not type a closing half. The file ends the way
+-- tests 04-17 do: every assertion appends its line to a temp table, and the LAST
+-- statement raises an exception carrying the whole transcript, which aborts the
+-- transaction and discards the fixtures. The editor shows that as a red error
+-- whose text is the report; every line should start `ok`, and a line starting
+-- `not ok` is a failure.
+--
+-- It used to end with `rollback;`, and the editor then showed only "Success" and
+-- hid every ok / not ok line, so it never gave a readable result.
 
 create extension if not exists pgtap with schema extensions;
+
+create temp table _tap (n serial, line text);
 
 set search_path = public, extensions;
 
@@ -50,16 +58,19 @@ values ('OHUN-TEST-TEST-TEST', true);
 set local request.jwt.claims =
   '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
+insert into _tap (line)
 select ok(
   public.invite_is_redeemable('OHUN-TEST-TEST-TEST'),
   'unused code reports as redeemable'
 );
 
+insert into _tap (line)
 select lives_ok(
   $$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$,
   'valid code redeems without error'
 );
 
+insert into _tap (line)
 select is(
   (select count(*)::int from public.profiles
     where id = '11111111-1111-1111-1111-111111111111'),
@@ -67,12 +78,14 @@ select is(
   'profile row created for the redeeming user'
 );
 
+insert into _tap (line)
 select is(
   (select used_by from public.invites where code = 'OHUN-TEST-TEST-TEST'),
   '11111111-1111-1111-1111-111111111111'::uuid,
   'invite marked as used by that user'
 );
 
+insert into _tap (line)
 select is(
   (select count(*)::int from public.invites
     where created_by = '11111111-1111-1111-1111-111111111111'),
@@ -80,6 +93,7 @@ select is(
   'three new invite codes issued to the new member'
 );
 
+insert into _tap (line)
 select is(
   (select count(*)::int from public.invites
     where created_by = '11111111-1111-1111-1111-111111111111'
@@ -90,6 +104,7 @@ select is(
 
 -- The generator itself, independent of redemption: 20 fresh codes must all
 -- satisfy the same regex the server action validates against.
+insert into _tap (line)
 select is(
   (
     select count(*)::int
@@ -103,6 +118,7 @@ select is(
   'generate_invite_code output always matches the app regex'
 );
 
+insert into _tap (line)
 select is(
   (select count(*)::int from public.invites
     where created_by = '11111111-1111-1111-1111-111111111111'
@@ -111,6 +127,7 @@ select is(
   'issued codes are ordinary member invites, not bootstrap'
 );
 
+insert into _tap (line)
 select is(
   (select is_admin from public.profiles
     where id = '11111111-1111-1111-1111-111111111111'),
@@ -118,6 +135,7 @@ select is(
   'the app never auto-promotes the first user to admin'
 );
 
+insert into _tap (line)
 select ok(
   not public.invite_is_redeemable('OHUN-TEST-TEST-TEST'),
   'used code no longer reports as redeemable'
@@ -126,18 +144,26 @@ select ok(
 -- The atomic claim itself: a second claim on the same code updates zero rows.
 -- This is exactly what a concurrent caller sees once the row lock is released,
 -- and it uses the same predicate as redeem_invite: used_at is null.
+--
+-- The UPDATE ... RETURNING runs as its own TOP-LEVEL statement and its count is
+-- read from a temp table. Wrapped in a subquery inside is(), Postgres refuses it:
+-- a data-modifying WITH must be at the top level.
+create temp table _claim (n integer);
+
+with claimed as (
+  update public.invites
+     set used_by = '22222222-2222-2222-2222-222222222222',
+         used_at = now()
+   where code = 'OHUN-TEST-TEST-TEST'
+     and used_at is null
+  returning 1
+)
+insert into _claim (n)
+select count(*)::int from claimed;
+
+insert into _tap (line)
 select is(
-  (
-    with claimed as (
-      update public.invites
-         set used_by = '22222222-2222-2222-2222-222222222222',
-             used_at = now()
-       where code = 'OHUN-TEST-TEST-TEST'
-         and used_at is null
-      returning 1
-    )
-    select count(*)::int from claimed
-  ),
+  (select n from _claim),
   0,
   'a second claim on the same code matches no rows'
 );
@@ -171,12 +197,14 @@ exception
 end;
 $$;
 
+insert into _tap (line)
 select is(
   public._raised($$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$),
   'P0004 already_member',
   'a user who already has a profile is refused'
 );
 
+insert into _tap (line)
 select is(
   (select count(*)::int from public.invites
     where created_by = '11111111-1111-1111-1111-111111111111'),
@@ -188,6 +216,7 @@ select is(
 set local request.jwt.claims =
   '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
 
+insert into _tap (line)
 select throws_ok(
   $$select public.redeem_invite('OHUN-TEST-TEST-TEST')$$,
   'P0003',
@@ -195,6 +224,7 @@ select throws_ok(
   'already-used code is rejected for another user'
 );
 
+insert into _tap (line)
 select throws_ok(
   $$select public.redeem_invite('OHUN-NOPE-NOPE-NOPE')$$,
   'P0002',
@@ -208,8 +238,16 @@ select throws_ok(
 -- rollback discards it.
 set constraints all immediate;
 
+insert into _tap (line)
 select * from finish();
 
--- Discards the fixtures: the two auth.users rows, the test invite, and any
--- profile redeem_invite() created. Nothing in this file is meant to survive.
-rollback;
+-- The results. This raises on purpose: the message is the transcript, and the
+-- exception aborts the transaction, which discards the fixtures: the two
+-- auth.users rows, the test invite, any profile redeem_invite() created and the
+-- temp tables. Nothing in this file is meant to survive.
+do $$
+begin
+  raise exception E'\n%',
+    (select string_agg(line, E'\n' order by n) from _tap);
+end
+$$;

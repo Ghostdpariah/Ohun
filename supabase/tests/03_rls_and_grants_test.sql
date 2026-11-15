@@ -7,11 +7,19 @@
 --
 -- Running it outside a transaction silently loses the role switch and every
 -- assertion below would pass for the wrong reason, so the leading `begin;` is
--- not optional. The file now ENDS WITH ROLLBACK, so you do not type that half
--- yourself. Tests 04-08 self-close a different way: they end by raising,
--- which aborts the transaction.
+-- not optional. You do not type a closing half. The file ends the way tests
+-- 04-17 do: every assertion appends its line to a temp table, and the LAST
+-- statement raises an exception carrying the whole transcript, which aborts the
+-- transaction and discards the probe harness and every fixture. The editor shows
+-- that as a red error whose text is the report; every line should start `ok`,
+-- and a line starting `not ok` is a failure.
+--
+-- It used to end with `rollback;`, and the editor then showed only "Success" and
+-- hid every ok / not ok line, so it never gave a readable result.
 
 create extension if not exists pgtap with schema extensions;
+
+create temp table _tap (n serial, line text);
 
 set search_path = public, extensions;
 
@@ -237,118 +245,143 @@ reset role;
 -- ---------------------------------------------------------------------------
 -- Assertions
 -- ---------------------------------------------------------------------------
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'anon_invites'),
   '42501',
   'anon cannot select from invites'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'anon_profiles'),
   '42501',
   'anon cannot select from profiles'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'anon_attempts'),
   '42501',
   'anon cannot read signup_attempts'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'anon_generate'),
   '42501',
   'anon cannot call generate_invite_code'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'anon_cleanup'),
   '42501',
   'anon cannot call cleanup_rate_limit_rows'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_attempts'),
   '42501',
   'authenticated cannot read signup_attempts'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_generate'),
   '42501',
   'authenticated cannot call generate_invite_code'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_cleanup'),
   '42501',
   'authenticated cannot call cleanup_rate_limit_rows'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_set_admin'),
   '42501',
   'a user cannot set is_admin on their own profile'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_set_invited_by'),
   '42501',
   'a user cannot set invited_by on their own profile'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_set_photo_url'),
   '42501',
   'a user cannot set photo_url on their own profile'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_two_dimensional_genres'),
   '23514',
   'a two-dimensional genres array is rejected'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_position_four'),
   '23514',
   'a fourth pinned-song position is rejected'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_own_invites'),
   '1',
   'a user sees the invite they created'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_other_invites'),
   '0',
   'a user cannot see another user''s invites'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'auth_is_member'),
   'ok',
   'is_member() is callable by a member'
 );
 
+insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'outsider_is_member'),
   '0',
   'is_member() returns false for a signed-in user with no profile'
 );
 
+insert into _tap (line)
 select * from finish();
 
 -- Cleanup for runners that do not wrap in a transaction. Kept even though the
--- rollback below would discard all three: if the leading `begin;` was somehow
--- missed, these drops are the only thing standing between a probe harness and
--- the public schema.
+-- raise below aborts the transaction and would discard all three: if the leading
+-- `begin;` was somehow missed, these drops are the only thing standing between a
+-- probe harness and the public schema.
 drop table if exists public._role_probe;
 drop function if exists public._probe(text, text);
 drop function if exists public._probe_count(text, text);
 
--- Discards the probe harness and every fixture. Nothing here is meant to
--- survive, and SET LOCAL ROLE is undone with the transaction.
-rollback;
+-- The results. This raises on purpose: the message is the transcript, and the
+-- exception aborts the transaction, which discards the probe harness and every
+-- fixture. Nothing here is meant to survive, and SET LOCAL ROLE is undone with
+-- the transaction.
+do $$
+begin
+  raise exception E'\n%',
+    (select string_agg(line, E'\n' order by n) from _tap);
+end
+$$;
