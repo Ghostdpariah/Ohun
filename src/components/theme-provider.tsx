@@ -39,7 +39,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const stored = localStorage.getItem(THEME_STORAGE_KEY);
       if (isThemeChoice(stored)) setThemeState(stored);
     } catch {
-      // Private mode or blocked storage: fall back to the default.
+      // Private mode or blocked storage: keep the default, which is System.
     }
 
     const media = window.matchMedia(DARK_QUERY);

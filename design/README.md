@@ -3,7 +3,7 @@
 These HTML files are **visual references**, not code to ship. Open any file in a browser to see the screen (each is 390 px wide, a phone viewport). Rebuild every screen as React components using the tokens in `tokens.css`. Do not copy the inline styles.
 
 ## Rules
-- Light theme is the default. Dark mode is chosen in Settings (Light / Dark / System). Use semantic tokens everywhere, never raw hex values in components.
+- The theme follows the device by default (System). Light, Dark or System is chosen in Settings, and a stored choice always wins. The :root block in tokens.css is the light palette, and is also what paints before the theme script has run. Use semantic tokens everywhere, never raw hex values in components.
 - **Accent fill vs accent text are different tokens.** Gold (`--accent-fill`) is only a background on light surfaces, always with `--on-accent` text. In light mode, accent text and icons use `--accent-text` (blue), because gold text on white is unreadable. In dark mode both are gold.
 - Font: Plus Jakarta Sans (400, 500, 700, 800).
 - Minimum touch target 44 px. Chips 40 px high. Primary buttons 48 to 56 px high.

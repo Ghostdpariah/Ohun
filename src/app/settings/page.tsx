@@ -127,7 +127,7 @@ export default async function SettingsPage() {
         <ThemeToggle />
       </div>
       <p className="mt-2 text-[13px] leading-[1.45] text-muted">
-        Light is the default. System follows your phone’s setting.
+        System follows your phone’s setting, and it is the default until you choose Light or Dark.
       </p>
 
       <h2 className="mb-1 mt-7 text-lg font-extrabold">Your link</h2>

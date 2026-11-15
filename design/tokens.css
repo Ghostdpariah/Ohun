@@ -1,6 +1,9 @@
 /* Design tokens for the campus music app (working name: Ohun).
-   Light is the default theme. Dark is applied with [data-theme="dark"] on <html>.
-   "System" in Settings should follow prefers-color-scheme. */
+   The theme follows the device by default: an inline script sets [data-theme]
+   on <html> from the stored choice, or from prefers-color-scheme when nothing
+   is stored. Dark is [data-theme="dark"]. Light/Dark/System are chosen in
+   Settings. The :root block below is the LIGHT palette, and is also what paints
+   if that script has not run yet. */
 :root, [data-theme="light"] {
   --bg: #FFFFFF;
   --text: #0B1630;
