@@ -26,7 +26,16 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 | profile-handles-*.html | "How matches reach you": WhatsApp number and Instagram handle, with the validation error state. Build ONLY this handles section into /profile |
 | profile-*.html | Taste profile: 3 pinned songs, genres, intents, photo visibility, privacy note |
 | artist-upload-*.html | Upload audio (max 10 MB), cover art, title, genre, ownership confirmation |
-| report-block-*.html | Bottom sheet: block, or report with a reason |
+| report-block-*.html | Report a person: reasons (pretending to be someone else, harassment or threats, inappropriate photos, seems to be under 18, spam or a scam, something else), a 500 character box that is required for "Something else", an "Also block" checkbox and "We review every report." |
+| report-track-*.html | Report a track: reasons (it isn't their music, hateful or offensive, spam, something else), an optional box that asks where the original is, and the same "Also block" checkbox |
+| report-done-*.html | Report sent. Says whether the person was blocked too, and that an unblock never brings a connection back |
+| connection-options-*.html | The bottom sheet from a Connections row: Report, Block, Cancel |
+| block-confirm-*.html | "Block <name>?": what disappears, that a connection ends for good even after an unblock, and that they are not told |
+| artist-options-*.html | The artist page's "More options" sheet: Report and Block (you unfollow), with a pointer that a track is reported from the ⋯ on that track |
+| blocked-people-*.html | Settings, Blocked people: your own blocks with an initial, how long ago, and Unblock. No photos, on purpose |
+| owner-takedown-*.html | What an owner sees after a takedown: the studio row "Taken down after a report", a photo slot "Removed after a report / Can't be changed", and the wording the matches no-photo screen uses when the removed photo was the only Everyone one |
+| suspended-*.html | The suspended screen: the fact only, no reason, reply to the email, Sign out |
+| admin-reports-*.html | /admin/reports: Open and Closed, grouped by item with a count and the reporters' words but never the reporters; Suspend, Take down and Dismiss; the "this report is about you" refusal; and an admin-only Reverse takedown |
 | settings-*.html | Appearance toggle, privacy rows, terms, sign out |
 
 ## Behavior notes
