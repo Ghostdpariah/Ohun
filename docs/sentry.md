@@ -41,3 +41,20 @@ Sentry also creates a default alert for new projects (it emails you about high-p
 1. With the DSN in `.env.local` and the dev server restarted, open any page, then in the browser's console run: `throw new Error("sentry test")`.
 2. In Sentry, **Issues**: a new issue "sentry test" appears within a minute, with no email address, no query string and no user in it. The email alert arrives.
 3. Remove nothing: that issue can simply be marked resolved.
+
+## 5. Failures the app catches on purpose
+
+An uncaught error reaches Sentry by itself. A few failures are caught and shown as a polite line instead, and those are reported by hand with `reportClientFailure()` (src/lib/monitoring/report.ts): off with the DSN, never carrying what the person typed, at most five a page view.
+
+**"Pinned-song search failed"** (the iTunes search on /profile, src/components/profile/song-search.tsx). Search for it in Issues, then read the tags:
+
+| Tag or field | Values |
+|---|---|
+| `failure_class` | `timeout` (our 8 s abort), `network` (the browser got no readable response), `http` (a status came back; see `http_status`), `parse` (a 2xx whose body was not JSON), `unexpected` (a bug in the file) |
+| `http_status` | only for `http`; 403 and 429 are the "search is busy" case |
+| `browser`, `os` | a family name only ("Safari", "Opera Mini", "Instagram in-app"; "iOS", "Android"). No version, no device. They are tags because the scrub removes the User-Agent header |
+| `elapsed_ms` (extra) | how long the request ran. Near zero means the browser refused it; a few seconds means a connection that went nowhere; about 8000 is the timeout |
+| `online` (extra) | `navigator.onLine` |
+
+In development the same class is printed under the error line (never in a production build).
+

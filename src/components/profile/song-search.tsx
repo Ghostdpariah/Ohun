@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { reportClientFailure } from "@/lib/monitoring/report";
 import {
   SEARCH_BUSY_MESSAGE,
   SEARCH_BUSY_PAUSE_MS,
@@ -14,6 +15,57 @@ import {
 } from "@/lib/profile/constants";
 
 type SearchStatus = "idle" | "searching" | "error" | "empty" | "busy";
+
+/**
+ * Why a search failed, in the four ways it can, plus one for a bug.
+ *
+ *   timeout     our own 8 s abort fired, before or while the body was read
+ *   network     fetch() rejected, so there was no response to look at: the
+ *               browser refused or could not make the request (offline, DNS,
+ *               TLS, a blocker, or CORS hiding a response)
+ *   http        a response came back with a status that is not a success
+ *   parse       a 2xx came back but the body was not JSON
+ *   unexpected  anything else: a bug in this file, not the network
+ *
+ * Only the class and the status are ever reported, never the search term, an
+ * error message or any of the response (src/lib/monitoring/report.ts).
+ */
+type FailureClass = "timeout" | "network" | "http" | "parse" | "unexpected";
+
+type Failure = {
+  failureClass: FailureClass;
+  httpStatus?: number;
+  /** How long the request had been running: near zero means refused, not slow. */
+  elapsedMs: number;
+  online: boolean;
+};
+
+class SearchFailure extends Error {
+  constructor(
+    readonly failureClass: FailureClass,
+    readonly httpStatus?: number,
+  ) {
+    super(failureClass);
+  }
+}
+
+function reportFailure(failure: Failure): void {
+  reportClientFailure({
+    message: "Pinned-song search failed",
+    tags: {
+      failure_class: failure.failureClass,
+      ...(failure.httpStatus === undefined
+        ? {}
+        : { http_status: String(failure.httpStatus) }),
+    },
+    extra: { elapsed_ms: failure.elapsedMs, online: failure.online },
+    fingerprint: [
+      "pinned-song-search",
+      failure.failureClass,
+      failure.httpStatus === undefined ? "" : String(failure.httpStatus),
+    ],
+  });
+}
 
 /**
  * Apple's search service, called straight from the browser, so each student
@@ -76,6 +128,9 @@ export function SongSearch({
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [status, setStatus] = useState<SearchStatus>("idle");
   const [pausedUntil, setPausedUntil] = useState(0);
+  // The last failure, for the development-only line under the error. It is
+  // never rendered in production.
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   // The pause deadline is read inside the effect but must not re-trigger it,
   // so it is mirrored in a ref. State drives the render, the ref drives the
@@ -111,17 +166,42 @@ export function SongSearch({
     let timedOut = false;
 
     const debounce = setTimeout(async () => {
+      const startedAt = Date.now();
+
       const timeout = setTimeout(() => {
         timedOut = true;
         controller.abort();
       }, SEARCH_TIMEOUT_MS);
 
+      // Records a failure where the person can see it (development) and where
+      // we can (Sentry). One call per failure, and nothing in it comes from
+      // the term or the response.
+      const note = (failureClass: FailureClass, httpStatus?: number) => {
+        const next: Failure = {
+          failureClass,
+          httpStatus,
+          elapsedMs: Date.now() - startedAt,
+          online: typeof navigator === "undefined" ? true : navigator.onLine,
+        };
+        setFailure(next);
+        reportFailure(next);
+      };
+
       setStatus("searching");
+      setFailure(null);
 
       try {
-        const response = await fetch(buildUrl(term), {
-          signal: controller.signal,
-        });
+        let response: Response;
+
+        try {
+          response = await fetch(buildUrl(term), {
+            signal: controller.signal,
+          });
+        } catch {
+          // No response at all. If it was our abort it is a timeout; otherwise
+          // the browser could not or would not make the request.
+          throw new SearchFailure(timedOut ? "timeout" : "network");
+        }
 
         if (response.status === 403 || response.status === 429) {
           // Apple has said no. Back off for everyone on this tab, not just
@@ -132,22 +212,37 @@ export function SongSearch({
           setPausedUntil(until);
           setHits([]);
           setStatus("busy");
+          note("http", response.status);
           return;
         }
 
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) throw new SearchFailure("http", response.status);
 
-        const payload = await response.json();
+        let payload: unknown;
+
+        try {
+          payload = await response.json();
+        } catch {
+          // The abort also cuts a body that is still arriving.
+          throw new SearchFailure(timedOut ? "timeout" : "parse");
+        }
+
         const next = toHits(payload);
 
         searchCache.set(term, next);
         setHits(next);
         setStatus(next.length > 0 ? "idle" : "empty");
-      } catch {
+      } catch (error) {
         // Aborted because the text changed or the component unmounted: the
         // next run owns the UI, so leave it alone.
         if (controller.signal.aborted && !timedOut) return;
 
+        const failed =
+          error instanceof SearchFailure
+            ? error
+            : new SearchFailure("unexpected");
+
+        note(failed.failureClass, failed.httpStatus);
         setHits([]);
         setStatus("error");
       } finally {
@@ -200,6 +295,18 @@ export function SongSearch({
       {busy ? (
         <p role="status" className="mt-1.5 text-[13px] text-danger">
           {SEARCH_BUSY_MESSAGE}
+        </p>
+      ) : null}
+
+      {/* Development only: why it failed. NODE_ENV is inlined at build time,
+          so this is removed from a production bundle. */}
+      {process.env.NODE_ENV === "development" &&
+      failure &&
+      (status === "error" || status === "busy") ? (
+        <p className="mt-0.5 font-mono text-[11px] text-muted">
+          dev: {failure.failureClass}
+          {failure.httpStatus === undefined ? "" : ` ${failure.httpStatus}`}
+          {` · ${failure.elapsedMs} ms · ${failure.online ? "online" : "offline"}`}
         </p>
       ) : null}
 
