@@ -6,6 +6,12 @@ type Props = {
   onClick: () => void;
   /** The artist page draws it as a filled circle; a list row draws it bare. */
   filled?: boolean;
+  /**
+   * Drawn on the gold hero card, where the muted grey of a list row would be
+   * too faint: the dots take the card's own on-accent colour, which is the
+   * pairing the tokens guarantee against --accent-fill.
+   */
+  onAccent?: boolean;
   /** Layout only, such as a negative margin to give a crowded row its width. */
   className?: string;
 };
@@ -18,6 +24,7 @@ export function OptionsButton({
   label,
   onClick,
   filled = false,
+  onAccent = false,
   className = "",
 }: Props) {
   return (
@@ -28,9 +35,11 @@ export function OptionsButton({
       onClick={onClick}
       className={[
         "flex size-11 shrink-0 items-center justify-center rounded-full",
-        filled
-          ? "bg-surface-2 text-text transition-colors hover:bg-surface-3"
-          : "text-muted transition-colors hover:text-text",
+        onAccent
+          ? "text-on-accent transition-opacity hover:opacity-70"
+          : filled
+            ? "bg-surface-2 text-text transition-colors hover:bg-surface-3"
+            : "text-muted transition-colors hover:text-text",
         className,
       ].join(" ")}
     >

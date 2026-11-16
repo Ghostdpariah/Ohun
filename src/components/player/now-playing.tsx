@@ -13,13 +13,15 @@ import { BackButton } from "@/components/back-button";
 import { usePlayer } from "@/components/player/player-provider";
 import { SeekBar } from "@/components/player/seek-bar";
 import { isNewThisWeek } from "@/components/player/queue";
+import { TrackReportButton } from "@/components/safety/track-report-button";
 
 /**
  * Now Playing, following design/screens/now-playing-*.html.
  *
  * Share and Queue are deliberately absent: neither exists yet, and a button
  * that does nothing is worse than a screen with two controls fewer. Saved and
- * Follow are real, backed by 0011.
+ * Follow are real, backed by 0011. The ⋯ at the top right opens "Report
+ * <track>" (TrackReportButton); the design has nothing in that corner.
  *
  * Everything reads from the provider, so this screen is a view over playback
  * that is already happening — opening it never restarts the track.
@@ -84,8 +86,18 @@ export function NowPlaying() {
           <p className="truncate text-sm font-bold">{sourceLabel}</p>
         </div>
 
-        {/* Balances the close button so the label stays centred. */}
-        <span aria-hidden="true" className="size-11" />
+        {/* The ⋯ takes the slot that used to be an empty spacer, and the box
+            stays when the button is not drawn (your own track, or the member's
+            id not known yet), so the label stays centred either way. */}
+        <div className="size-11 shrink-0">
+          <TrackReportButton
+            trackId={current.id}
+            title={current.title}
+            artistId={current.artist_id}
+            artistName={current.artist_name}
+            className=""
+          />
+        </div>
       </header>
 
       {/* Cover, or the placeholder when the artist did not upload one.

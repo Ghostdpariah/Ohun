@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { usePlayer } from "@/components/player/player-provider";
+import { TrackReportButton } from "@/components/safety/track-report-button";
 
 type FeedHeroProps = {
   track: {
@@ -23,7 +24,8 @@ type FeedHeroProps = {
  * decoding="async" if a cover_url exists, otherwise the decorative SVG
  * from the placeholder design.
  *
- * Play goes through the provider, which owns the audio element.
+ * Play goes through the provider, which owns the audio element. The ⋯ in the
+ * corner opens "Report <track>" (TrackReportButton).
  */
 export function FeedHero({ track }: FeedHeroProps) {
   const { play } = usePlayer();
@@ -55,6 +57,19 @@ export function FeedHero({ track }: FeedHeroProps) {
       <span className="relative inline-block rounded-full bg-on-accent px-2.5 py-1 text-xs font-extrabold text-white">
         New drop
       </span>
+
+      {/* The ⋯ sits in the top-right corner, clear of the title block (right
+          inset 90px) and the play button below it. The report sheet is
+          portalled to the body, so the card's overflow-hidden cannot clip it.
+          Not drawn on your own track. */}
+      <TrackReportButton
+        trackId={track.id}
+        title={track.title}
+        artistId={track.artist_id}
+        artistName={track.artist_name}
+        onAccent
+        className="absolute right-2 top-2"
+      />
 
       <div className="absolute bottom-5 left-5 right-[90px]">
         <h2

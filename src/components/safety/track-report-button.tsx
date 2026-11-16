@@ -12,10 +12,19 @@ type Props = {
   /** artists.id: the artist who made it, and who "Also block" blocks. */
   artistId: string;
   artistName: string;
+  /**
+   * Layout for the ⋯, and only layout. The default pulls it left to give a
+   * crowded list row its width; the hero card positions it in a corner and the
+   * Now Playing header sets it in a box of its own, so both replace it.
+   */
+  className?: string;
+  /** True on the gold hero card (see OptionsButton). */
+  onAccent?: boolean;
 };
 
 /**
- * The ⋯ on a track row, which opens "Report <track>".
+ * The ⋯ that opens "Report <track>", wherever a track can be listened to: a row
+ * in the feed or on an artist page, the feed's hero card, and Now Playing.
  *
  * It opens the report sheet directly, with no options sheet in front: a track has
  * only one thing to do from here (blocking the artist is on their page, and the
@@ -29,13 +38,21 @@ type Props = {
  *
  * When the report also blocks the artist their tracks are gone from this member's
  * Ohun, so the player forgets them and the page is re-read: the feed without the
- * track, or the feed itself if this member is on the artist's page.
+ * track, or the feed itself if this member is on the artist's page. On Now Playing
+ * forgetArtist() does the visible part: it skips to the next track, or stops, and
+ * the screen shows the next one or "Nothing playing" with its link back to the
+ * feed.
+ *
+ * A report on its own changes nothing about what plays: the track keeps playing
+ * under the sheet and afterwards. Only the manager's takedown ends it.
  */
 export function TrackReportButton({
   trackId,
   title,
   artistId,
   artistName,
+  className = "-mr-1.5",
+  onAccent = false,
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -49,7 +66,8 @@ export function TrackReportButton({
       <OptionsButton
         label={`Report ${title}`}
         onClick={() => setOpen(true)}
-        className="-mr-1.5"
+        onAccent={onAccent}
+        className={className}
       />
 
       <ReportSheet
