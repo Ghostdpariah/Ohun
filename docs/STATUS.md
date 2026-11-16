@@ -219,6 +219,9 @@ Code: src/lib/captcha/constants.ts (the field name, the site key, `captchaRequir
 - **Until the Supabase switch is on, none of this protects anything.** The steps (two widgets, the hostnames, the secret, the variable) are in docs/captcha.md and are the user's. `.env.example` was not edited (it is an env file); the line `NEXT_PUBLIC_TURNSTILE_SITE_KEY=` needs adding by hand.
 - The two new messages (captcha_required, captcha_failed) are in SIGNUP_ERRORS in src/lib/auth-messages.ts. A Supabase refusal is recognised by `error.code === "captcha_failed"` or the word "captcha" in the message; the exact code Supabase returns was not confirmed from its docs, so the second test is the safety net.
 
+## Pre-beta documents written 2026-11-15
+- docs/captcha.md (Turnstile steps), docs/email-templates.md (the token-hash templates, and what they change on phones) and docs/RUNBOOK-production.md (every step from nothing to a working production, with the decisions listed first). None of the steps in them has been done; they are for the user to follow and none was tried against a real Supabase, Cloudflare or Vercel project. The runbook's region recommendation (London, `eu-west-2`) is reasoning, not a measurement from Lagos: Supabase offers no African region.
+
 ## Build and deploy notes
 - `npm run build` passes (2026-11-11, Next 16.4.3 with Turbopack). It had never been run before that day.
 - /terms and /privacy prerender as STATIC, so content/terms.md and content/privacy.md are read once at build and the parsed text is baked into the HTML. Changing the legal text needs a rebuild, which is correct for text that consent is recorded against. The catch in src/lib/content/pages.ts means a missing file does NOT fail the build: it bakes the "not available" state into the static page, and the logServerError line in the build output is the only signal.
