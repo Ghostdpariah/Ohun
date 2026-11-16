@@ -95,7 +95,7 @@ The order:
 0016_referral_links
 ```
 
-Then **0032 and any later file, only if it has been reviewed and applied to development first.** At the time of writing 0032 is written and not yet applied anywhere.
+Then **0032 and any later file, only if it has been reviewed and applied to development first.** At the time of writing 0032 is applied to development only and passes its tests there (test 19, and test 07 re-run). Deploy the app commit that stops selecting `profiles.photo_path` and `photo_visibility` (321238c) BEFORE applying it to production, or every page that reads a profile fails.
 
 Do **not** run the pgTAP test files on production. They create fixture members and tracks; they are for development.
 
