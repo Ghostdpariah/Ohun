@@ -9,6 +9,8 @@ Two things follow, and both matter:
 
 `NODE_ENV` is `production` on a Vercel preview too, so a preview needs the site key as well.
 
+> **What was actually set up (2026-11-16):** ONE widget, `ohun`, hostnames `ohun.ng` and `localhost`, Managed. Its secret is in the development Supabase project; its site key is in Vercel and `.env.local`. A Turnstile secret belongs to the widget, not to a Supabase project, so at launch the same secret goes into the production project too. The two-widget layout below is the more careful one (Cloudflare advises that a production widget not allow local addresses, and two widgets keep a leaked development secret away from production); use it if you want that separation, otherwise skip to step 3.
+
 ## 1. Create two widgets in Cloudflare
 
 Two, because Cloudflare advises that a production widget not allow local addresses, and because you have two Supabase projects (development and production), each of which needs its own secret.

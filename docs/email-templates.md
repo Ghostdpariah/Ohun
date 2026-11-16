@@ -65,7 +65,7 @@ The "expires in an hour" matches the default email link lifetime (Authentication
 
 | Project | Redirect URLs |
 |---|---|
-| Development | `http://localhost:3000/auth/confirm` and the preview's, `https://ohun-git-preview-YOUR-SLUG.vercel.app/auth/confirm` |
+| Development | `http://localhost:3000/auth/confirm` and `https://ohun.ng/auth/confirm` (ohun.ng runs against the development project until launch) |
 | Production | `PROD-URL/auth/confirm` (for example `https://ohun.ng/auth/confirm`) |
 
 If an address is not on the list, Supabase does not use it, and the link in the email points at the project's **Site URL** instead [Likely]. That is the first thing to check when a link goes to the wrong place. **Site URL** is therefore still worth setting, as the fallback: `http://localhost:3000` for development, `PROD-URL` for production.
@@ -91,5 +91,5 @@ What it does **not** change:
 1. Request a sign-in link for an existing account **from localhost**. The link in the email starts with `http://localhost:3000/auth/confirm?token_hash=`.
 2. Open it in a **different browser** from the one that asked for it. You land on the feed.
 3. Open the same link again. You land on `/signup` with "That sign-in link has expired".
-4. Request a link **from the preview** (development project). This time it starts with the preview address: that is the one-project-serves-both check.
+4. Request a link **from ohun.ng** (development project, until launch). This time it starts with `https://ohun.ng/auth/confirm`: that is the one-project-serves-both check. While Vercel's protection is on, open it in a browser that has already signed in to Vercel, or it stops at Vercel's login.
 5. Repeat with a brand-new address through a join link (docs/captcha.md first, if the captcha is on): that email is the **Confirm signup** one. It must read the same way, and signing in must finish onboarding (the profile exists afterwards).

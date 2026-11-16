@@ -9,6 +9,19 @@ Every step to stand Ohun up for real, in order, for the person doing it (you, wi
 - Nothing here is run against the development project by mistake: every Supabase step says which project. Keep the two projects in two browser tabs with the project name visible.
 - Cloudflare edits DNS. WhoGoHost is only the registrar: nameservers and renewal. Never edit a DNS record at WhoGoHost.
 
+## READ FIRST: ohun.ng is not production yet
+
+As of 2026-11-16 the Vercel project, the domain `ohun.ng` (and `www.ohun.ng`, which redirects to it), the Cloudflare records and the Vercel environment variables all exist, **but ohun.ng runs against the DEVELOPMENT Supabase project and sits behind Vercel's login** (Deployment Protection = All Deployments). Everything on it is development data. Do not mistake the current setup for a launch.
+
+**Launch is a switch, not a build.** When every gate below has passed:
+
+1. Change Vercel's **Production** variables from the development values to the production Supabase project's: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, plus a new `RESEND_API_KEY` (the `ohun-production` key) and a new `RATE_LIMIT_PEPPER`. `NEXT_PUBLIC_SITE_URL` stays `https://ohun.ng`; `NEXT_PUBLIC_TURNSTILE_SITE_KEY` stays if the one Turnstile widget serves both projects. Then **Redeploy**: the `NEXT_PUBLIC_` values are baked in at build time.
+2. Remove the protection (Settings, Deployment Protection, **Standard Protection**), last.
+
+Until step 1, the people on the site are on the development database, and the first thing a real launch does is start again on an empty production one: everyone, including you, signs up again.
+
+**Vercel traps** (found setting it up): the variables live under **Settings, Environments, Production** in the current UI. Pasting a `.env` file imports every variable as **Config** whatever type you chose, so `RESEND_API_KEY` and `RATE_LIMIT_PEPPER` must be deleted and re-added one by one as **Secret**. **Duplicate names keep the first one** pasted, so a stale value earlier in the paste silently wins. Check **`NEXT_PUBLIC_SITE_URL`** above all: a `localhost` value that came in with a paste is what put localhost links in the emails. It must read `https://ohun.ng`, with no trailing slash.
+
 ## Gates: nothing goes to production until these have happened
 
 These are not decisions. STATUS.md says production waits for them.
@@ -142,12 +155,12 @@ Resend is its own account, separate from the Supabase one.
    - Username `resend`.
    - Password: the `ohun-production` API key from step 6.
    - Sender email and name: the address decided in "Decide first", item 5, on `mail.ohun.ng`, and the name `Ohun`.
-5. **Captcha.** Authentication, Attack Protection (also called Bot and Abuse Protection): turn on **Enable CAPTCHA protection**, provider **Cloudflare Turnstile**, and paste the **secret** of the production widget. Create that widget first: docs/captcha.md, step 1, "Widget 2: production".
+5. **Captcha.** Authentication, Attack Protection (also called Bot and Abuse Protection): turn on **Enable CAPTCHA protection**, provider **Cloudflare Turnstile**, and paste the **secret** of the Turnstile widget `ohun` (its hostnames already include `ohun.ng`; the one widget serves both Supabase projects), or of a second widget if you decided to separate them (docs/captcha.md).
 6. **Rate limits** (Authentication, Rate Limits). Set the emails-per-hour limit to the number decided in "Decide first", item 8. Leave the minimum interval between a person's requests at 60 seconds; the sign-in screen tells people to wait a minute. Leave the email link lifetime at 3600 seconds; the screens and the templates say an hour.
 
-## 8. Cloudflare Turnstile (production widget)
+## 8. Cloudflare Turnstile (production)
 
-docs/captcha.md, step 1, the "Ohun production" widget: hostname `ohun.ng` (or the subdomain chosen), mode Managed. Keep the **site key** for step 9 and put the **secret key** in Supabase as in step 7.5. Never put the secret in Vercel.
+The widget `ohun` already exists (hostnames `ohun.ng` and `localhost`, Managed). Nothing to create unless you chose a separate production widget (docs/captcha.md, step 1): then its hostname is `ohun.ng` only. Its **site key** is `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in Vercel and its **secret** goes in the production Supabase project as in step 7.5. Never put the secret in Vercel.
 
 ## 9. Vercel (production)
 
@@ -155,7 +168,9 @@ If the project already exists from the preview setup, use it.
 
 1. **Settings, Git:** the production branch is `main`.
 2. **Settings, Functions, Function Region:** set it to the region next to the Supabase region from step 2 (London, `lhr1`, for `eu-west-2`; Frankfurt, `fra1`, for `eu-central-1`; Paris, `cdg1`, for `eu-west-3`). Without this the default region is on the US east coast, and every page that reads the database crosses the Atlantic twice. [Likely: check the setting rather than trusting the default.]
-3. **Settings, Environment Variables.** Add each of these for **Production** only. Names only here; copy the values from the place named.
+3. **Settings, Environments, Production** (the page the variables live on in Vercel's current UI). The variables already exist from the development-database setup; at launch you **change values** (see "READ FIRST"), you do not start again. Add each of these for **Production** only if one is missing. Names only here; copy the values from the place named.
+
+   **Add them one at a time, not by pasting a `.env`.** A paste imports everything as Config whatever type you choose, and a name that appears twice keeps the first one. If you do paste, afterwards open every row: check the type, and read `NEXT_PUBLIC_SITE_URL` twice.
 
 | Name | Where the value comes from | Type |
 |---|---|---|
@@ -169,8 +184,8 @@ If the project already exists from the preview setup, use it.
 | `APPLICATIONS_NOTIFY_EMAIL` | the contact mailbox chosen in "Decide first" | plain |
 | `NEXT_PUBLIC_SENTRY_DSN` | optional: the Sentry project's DSN (docs/sentry.md). Leave it out and no error monitoring loads | plain |
 
-4. **Settings, Domains:** add `PROD-URL`'s host. Vercel then shows the DNS records it wants; do them in step 10, then come back and wait for the green tick.
-5. **Settings, Deployment Protection.** During the preview phase this was set to protect all deployments. At launch change it to **Standard Protection** so the production domain is public and previews stay protected. Do this last, at go-live.
+4. **Settings, Domains:** already done for `ohun.ng` (with `www.ohun.ng` redirecting to it). For any other host, add it, do the DNS records Vercel shows in step 10, then come back and wait for the green tick.
+5. **Settings, Deployment Protection.** Today it is **All Deployments** with Vercel Authentication, which is why ohun.ng asks for a Vercel login. At launch change it to **Standard Protection** so the production domain is public. Do this last, after step 3's values are switched, at go-live.
 6. Deploy: push to `main` (you do the push), or **Deployments, Redeploy** on the latest production deployment. NEXT_PUBLIC values are baked in at build time, so every change to one needs a redeploy.
 
 ## 10. DNS in Cloudflare

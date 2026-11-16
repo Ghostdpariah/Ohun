@@ -1,95 +1,109 @@
 # Pre-beta: what is left for you to do
 
-Only human tasks, in the order to do them, each with a one-line "Done when". Nothing here is code. Drawn from STATUS.md, docs/RUNBOOK-production.md, docs/captcha.md and docs/email-templates.md on 2026-11-16, assuming none of it has been done: delete or tick off what you have already done.
+Only human tasks, in the order to do them, each with a one-line "Done when". Nothing here is code. Drawn from STATUS.md, docs/RUNBOOK-production.md, docs/captcha.md and docs/email-templates.md. Last updated 2026-11-16, after the hosting was set up. `[x]` is done, `[ ]` is open.
+
+> **ohun.ng is NOT production.** It runs against the **development** Supabase project, behind Vercel's login. Everything on it is development data. **Launch = switch Vercel's Production variables to the production Supabase project, redeploy, then remove the protection** (docs/RUNBOOK-production.md, "READ FIRST").
 
 - Report a failure to me by **step number and what you saw**. A test that finds a bug is the only thing that turns into code work.
 - Names of variables only, never values, in chat. Secrets go from the service that shows them straight into the service that needs them.
-- Steps 2 and 3 are slow and run in the background: **start them right after step 1** and carry on with the rest.
-- **Nothing goes to production until steps 5 to 8 have passed, step 2 has produced lawyer-approved text, and step 4 has switched the captcha on.** That is STATUS.md's rule.
+- Steps 2 and 3 are slow and run in the background: start them whenever you can.
+- **Nothing goes to production until steps 5 to 8a have passed, step 2 has produced lawyer-approved text, and the captcha is on in the production project.** That is STATUS.md's rule.
 
 ## 1. Decide
 
-Answer the ten "Decide first" items at the top of docs/RUNBOOK-production.md (production address, region, account owners, plans, sender address and DMARC, contact mailbox, first admin and first manager, emails per hour, campus limits, backups), and the one open product question in STATUS.md: **a terms-version bump currently stops playback mid-track until the listener consents. Keep that, or exempt `/api/play`?**
+[ ] Answer the ten "Decide first" items at the top of docs/RUNBOOK-production.md (production address, region, account owners, plans, sender address and DMARC, contact mailbox, first admin and first manager, emails per hour, campus limits, backups), and the one open product question in STATUS.md: **a terms-version bump currently stops playback mid-track until the listener consents. Keep that, or exempt `/api/play`?** (The production address is in practice `https://ohun.ng`.)
 **Done when:** all eleven answers are written down and sent to me.
 
-## 2. Send the legal text to a Nigerian lawyer (slow: start today)
+## 2. Send the legal text to a Nigerian lawyer (slow)
 
-Send content/terms.md, content/privacy.md and the "Open questions for the lawyer" at the end of the privacy draft. Both are drafts, not legal advice.
+[ ] Send content/terms.md, content/privacy.md and the "Open questions for the lawyer" at the end of the privacy draft. Both are drafts, not legal advice.
 **Done when:** you have the lawyer's replacement text for both, plus a contact address for the privacy page, and have handed it to me to put in the files.
 
-## 3. Business paperwork (slow: start today)
+## 3. Business paperwork (slow)
 
-The founder agreement, the artist terms, written commitments from the first artists, and the student interviews (ROADMAP.md, section 5).
+[ ] The founder agreement, the artist terms, written commitments from the first artists, and the student interviews (ROADMAP.md, section 5).
 **Done when:** each exists in writing and is signed or recorded where it needs to be.
 
-## 4. Captcha on development
+## 4. Captcha on development: DONE
 
-docs/captcha.md, steps 1 to 3 for **widget 1 (development and preview)**: create it in Cloudflare, put its site key in `.env.local` as `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, put its secret in the **development** Supabase project and switch on "Enable CAPTCHA protection". Add the line `NEXT_PUBLIC_TURNSTILE_SITE_KEY=` to `.env.example` by hand. Restart `npm run dev`.
-**Done when:** `/signup` on localhost shows the check, a link request through it sends the email, and the Supabase dashboard shows CAPTCHA protection on.
+- [x] Turnstile widget `ohun` (hostnames `ohun.ng` and `localhost`, Managed); its secret is in the development Supabase project, "Enable CAPTCHA protection" is on; the site key is in Vercel and `.env.local`.
+- [ ] A link request through the check actually sends the email (this is part of step 8).
 
-## 4a. Error monitoring (optional, 15 minutes)
+## 4a. Error monitoring
 
-docs/sentry.md: create the free Sentry project, put its DSN in `.env.local` as `NEXT_PUBLIC_SENTRY_DSN` and in Vercel (Preview and Production), add the email alert for new issues. Add the line `NEXT_PUBLIC_SENTRY_DSN=` to `.env.example` by hand.
-**Done when:** `throw new Error("sentry test")` in the browser console on localhost shows up in Sentry with no email, query string or user in it, and the alert email arrives.
+- [x] Sentry project created (EU region); its DSN is in `.env.local` and in Vercel; `.env.example` carries the placeholder line.
+- [ ] docs/sentry.md, section 3: the email alert for new issues (Alerts, Create Alert, Issues, "A new issue is created", email to you and the cofounder).
+- [ ] Send a test error **from ohun.ng**: open the site in a browser and run `throw new Error("sentry test")` in the console.
 
-## 5. Vercel preview, then the iPhone
+**Done when:** the issue appears in Sentry with no email, query string or user in it, and the alert email arrives.
 
-1. GitHub: a new **private** repository `ohun` with nothing ticked, then `git remote add origin https://github.com/YOUR-USERNAME/ohun.git` and `git push -u origin main`.
-2. Vercel: Add New, Project, import `ohun`, name it `ohun`, Deploy with no variables. That first build is a Production build that fails at runtime: ignore it.
-3. Vercel, Settings, Deployment Protection: **All Deployments**.
-4. Vercel, Settings, Environment Variables, **Preview only**, these names: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL` (`https://ohun-git-preview-YOUR-SLUG.vercel.app`, for the branch `preview` only), `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (widget 1), `RATE_LIMIT_PEPPER` (a new `openssl rand -hex 32`, Secret), `RESEND_API_KEY` (Secret), `EMAIL_FROM`, `APPLICATIONS_NOTIFY_EMAIL`, and optionally `NEXT_PUBLIC_SENTRY_DSN` (step 4a).
-5. Add the preview host to widget 1's hostnames (docs/captcha.md, step 1).
-6. `git push origin main:preview`. Open the preview URL, sign in to Vercel when asked.
-7. Supabase (**development**): Authentication, URL Configuration, Redirect URLs: add the preview URL with `/auth/confirm` (keep the localhost one; leave Site URL alone). Then paste the two **RedirectTo** email templates from docs/email-templates.md into the Magic Link and Confirm signup tabs. One development project now serves localhost and the preview, and the link works in any browser.
-8. On the iPhone, in Safari: open the preview URL, sign in to Vercel, request a link and open it from Mail (any browser works now; you end up signed in in the one that opened it). Then check (a) the band on `/matches` plays or shows "Tap to play"; (b) tapping the photo halves changes the photo, **including a tap where your finger wobbles a little**; (c) a swipe of more than about 90 px decides (right is hi, left is pass); (d) audio keeps playing with the screen locked.
+## 5. Vercel on ohun.ng (development database), then the phone
 
-**Done when:** the preview opens on the laptop and the iPhone, you can sign in on both, and (a) to (d) each work or you have sent me what you saw. If a tap does nothing or a swipe never starts, say which: the three numbers that govern it are in src/lib/matches/gesture.ts.
+- [x] GitHub: private repository `Ghostdpariah/Ohun`; `origin` points at it.
+- [x] Vercel: project `ohun`, production branch `main`, Deployment Protection = All Deployments.
+- [x] Domain `ohun.ng` attached, `www.ohun.ng` redirecting to it, Cloudflare records DNS only.
+- [x] Production environment variables set, with `NEXT_PUBLIC_SITE_URL=https://ohun.ng` (Settings, Environments, Production).
+- [x] Supabase (development): Redirect URLs include localhost and ohun.ng, each with `/auth/confirm` and `/auth/callback`; the RedirectTo Magic Link and Confirm signup templates are pasted.
+- [ ] **Delete the stray `preview` branch on GitHub.** It is unused; the preview-branch plan was dropped. From the repository folder: `git push origin --delete preview`
+- [ ] **5a. Make `RESEND_API_KEY` and `RATE_LIMIT_PEPPER` Secret.** Pasting the `.env` imported them as Config. In Vercel, Settings, Environments, Production: delete each, then add it again, **one at a time**, as **Secret**. Copy the value first: if you no longer have the Resend key, make a new one in Resend; if you no longer have the pepper, `openssl rand -hex 32` makes a new one (it only resets the sign-in counters). Then **Redeploy**. While you are there, check every other row's type and that `NEXT_PUBLIC_SITE_URL` reads `https://ohun.ng`: a localhost value that came in with the paste is what put localhost links in the emails, and a name pasted twice keeps the first one.
+  **Done when:** both show as Secret in the list, `NEXT_PUBLIC_SITE_URL` is `https://ohun.ng`, and a sign-in email still arrives after the redeploy.
+- [ ] **5b. The phone, on ohun.ng.** On the iPhone, in Safari: open https://ohun.ng, sign in to Vercel when asked, request a sign-in link and open it from Mail. (While the protection is on, the email link opens fine in a browser that has signed in to Vercel; in one that has not, it stops at Vercel's login.) Then check (a) the band on `/matches` plays or shows "Tap to play"; (b) tapping the photo halves changes the photo, **including a tap where your finger wobbles a little**; (c) a swipe of more than about 90 px decides (right is hi, left is pass); (d) audio keeps playing with the screen locked; (e) open a sheet (a report, or Report a problem): it scrolls if it is tall, and the Android back button (or an iPhone edge swipe) closes it instead of leaving the page.
+  **Done when:** you can sign in on the phone and (a) to (e) each work, or you have sent me what you saw. If a tap does nothing or a swipe never starts, say which: the numbers that govern it are in src/lib/matches/gesture.ts.
 
 ## 6. Browser passes against the real development database
 
-Use a member, an artist, a manager and an admin account (two members, so one can block and report the other).
+Use a member, an artist, a manager and an admin account (two members, so one can block and report the other). Run them on localhost or on ohun.ng.
 
-- **6a. Matching (M4), never seen in a browser:** the swipe on a phone; handles saved with a local number such as `08031234567`; Connections with a row that has no handle; the mutual screen from both sides; the no-photo state; and, with fewer than 20 published tracks, a queue that equals the tracks you do not own and reshuffles when it runs out.
+- [ ] **6a. Matching (M4), never seen in a browser:** the swipe on a phone; handles saved with a local number such as `08031234567`; Connections with a row that has no handle; the mutual screen from both sides; the no-photo state; and, with fewer than 20 published tracks, a queue that equals the tracks you do not own and reshuffles when it runs out.
   **Done when:** each behaves as described in STATUS.md, "Matching (M4)".
-- **6b. Referral step 2, never seen in a browser:** `/become-artist` in its four states, `/admin/artist-requests` (approve and decline), the approval, decline and application-arrived emails actually arriving, and `/admin/team` with real roles (Member, Manager, Admin; the last admin cannot be removed; removing an admin asks twice). Look at your own `/profile` for the "Invited member" badge.
+- [ ] **6b. Referral step 2, never seen in a browser:** `/become-artist` in its four states, `/admin/artist-requests` (approve and decline), the approval, decline and application-arrived emails actually arriving, and `/admin/team` with real roles (Member, Manager, Admin; the last admin cannot be removed; removing an admin asks twice). Look at your own `/profile` for the "Invited member" badge.
   **Done when:** every screen renders, the three emails arrive, and every role change does what its label says.
-- **6c. Safety (M5):** block from the expanded card, from Connections and from an artist page, and unblock in Settings; report a person (from the expanded card, Connections, an artist page) and a track (from a feed row, the hero card, Now Playing and a chart row), with and without "Also block"; as a manager take down a track and a photo, suspend, and as an admin reverse and lift; as the owner see "Taken down after a report" in the studio, the removed photo slot ("Can't be changed"), the removed no-photo screen and `/suspended`.
+- [ ] **6c. Safety (M5):** block from the expanded card, from Connections and from an artist page, and unblock in Settings; report a person (from the expanded card, Connections, an artist page) and a track (from a feed row, the hero card, Now Playing and a chart row), with and without "Also block"; as a manager take down a track and a photo, suspend, and as an admin reverse and lift; as the owner see "Taken down after a report" in the studio, the removed photo slot ("Can't be changed"), the removed no-photo screen and `/suspended`.
   **Done when:** each of those does what STATUS.md, "Safety (M5)", says, the new-report email arrives without naming the reporter, and a suspended member can sign out and nothing else.
-- **6d. Chart and events (M6):** open `/feed`, `/matches` and Connections, and tap a WhatsApp and an Instagram handle; then read your own events in the SQL editor, with your sign-in address in place of the placeholder: `select e.name, e.detail, e.event_day from public.app_events e join auth.users u on u.id = e.user_id where u.email = 'YOUR-SIGN-IN-ADDRESS' order by e.created_at;`. Open `/chart`: it shows the last completed Monday to Sunday, so plays made this week do not count until Monday, and "The first chart drops Monday" is the right answer until a deliberate play exists from before this week began (STATUS.md, "M6", has the three states).
+- [ ] **6d. Chart and events (M6):** open `/feed`, `/matches` and Connections, and tap a WhatsApp and an Instagram handle; then read your own events in the SQL editor, with your sign-in address in place of the placeholder: `select e.name, e.detail, e.event_day from public.app_events e join auth.users u on u.id = e.user_id where u.email = 'YOUR-SIGN-IN-ADDRESS' order by e.created_at;`. Open `/chart`: it shows the last completed Monday to Sunday, so plays made this week do not count until Monday, and "The first chart drops Monday" is the right answer until a deliberate play exists from before this week began (STATUS.md, "M6", has the three states).
   **Done when:** one `active_day`, one `matches_opened` and one `handle_tapped` per platform appear for you, repeats add nothing, and `/chart` shows the state its data calls for.
+- [ ] **6e. Report a problem:** in Settings, send one with a short message, from a page you reached from somewhere else.
+  **Done when:** the email arrives at `APPLICATIONS_NOTIFY_EMAIL` with your display name, the page you came from, the time in Lagos, your browser and the app version, and the sheet said "Sent, thank you".
 
 ## 7. Check the cron job ran
 
-The morning after 0032 was applied, in the development SQL editor: `select j.jobname, d.status, d.start_time from cron.job_run_details d join cron.job j using (jobid) order by d.start_time desc limit 5;`
+[ ] In the development SQL editor: `select j.jobname, d.status, d.start_time from cron.job_run_details d join cron.job j using (jobid) order by d.start_time desc limit 5;` (A free project that was idle may have been paused, which means no run.)
 **Done when:** a run of `cleanup-rate-limit` shows status `succeeded`.
 
 ## 8. Check the sign-in link properly
 
-docs/email-templates.md, "Check it", steps 1 to 5, with the RedirectTo templates you pasted in step 5 (item 7).
-**Done when:** a link requested on localhost points at localhost and one requested on the preview points at the preview, a link opened in a different browser signs you in, a second open says it has expired, and a brand-new address through a join link gets the **Confirm signup** email and finishes onboarding.
+[ ] docs/email-templates.md, "Check it", steps 1 to 5, against the RedirectTo templates that are already pasted. One development project serves localhost and ohun.ng.
+**Done when:** a link requested on localhost points at localhost and one requested on ohun.ng points at ohun.ng, a link opened in a different browser signs you in (on ohun.ng, a browser that has signed in to Vercel), a second open says it has expired, a link request has gone through the captcha check, and a brand-new address through a join link gets the **Confirm signup** email and finishes onboarding.
+
+## 8a. The five-student test, through a Vercel shareable link
+
+[ ] Create a campaign link at `/admin/links` (on the development database: these five are test members, and their accounts will not carry over to production). Then give five students access to the protected site with a Vercel **shareable link**: in the Vercel dashboard, the project, Deployments, the current production deployment, **Share**, **Anyone with the link**. Send each student the shareable link and the campaign link, and ask each to sign up on their own phone and use it for a few days.
+Three things to know, from Vercel's docs and the way sign-in works: a **Hobby account may create only one shareable link in total**; the link is tied to a deployment, so check it still works after the next deploy [not confirmed: if it stops, make a fresh one]; and the **email sign-in link opens in a browser that must already have used the shareable link**, or it stops at Vercel's login. Tell students to open their email link in the same browser (Safari or Chrome) they used for the shareable link.
+**Done when:** five students have signed in on their own phones and each has told you what worked and what did not.
 
 ## 9. Production, following docs/RUNBOOK-production.md in order
 
-Do the runbook's four "Gates" first; they are steps 5 to 8 above plus the lawyer's text. Then:
+Do the runbook's four "Gates" first; they are steps 5 to 8a above plus the lawyer's text. Then:
 
-- **9a. Accounts and project** (runbook steps 1 and 2). **Done when:** two-factor sign-in is on for Supabase, Vercel, Cloudflare, Resend and WhoGoHost, and `ohun-production` exists in the chosen region on the Pro plan with `private` not exposed.
-- **9b. Database** (steps 3 to 5): deploy the app commit `321238c` before 0032; apply 0001 to 0032 in order; seed; check the schema; check the buckets. **Done when:** `npm run check:schema` run against production returns "No rows returned" and the bucket query matches the runbook's table.
-- **9c. Email and auth** (steps 6, 7 and 8): the Resend production key, custom sender, the Supabase production auth settings, the two templates, the production Turnstile widget and its secret. **Done when:** a sign-in email from the production sender reaches Gmail with SPF and DKIM passing.
-- **9d. Hosting and DNS** (steps 9 and 10): Vercel production variables, function region, domain, the Cloudflare records. **Done when:** the production address loads over https with no warning and `/signup` shows the security check.
-- **9e. First admin** (step 11). **Done when:** you are an admin, the cofounder is a Manager at `/admin/team`, and the campus limits are set.
-- **9f. Checks on a phone** (step 12). **Done when:** all ten checks in the runbook pass.
-- **9g. Domain renewal** (step 13). **Done when:** the expiry date is in your calendar twice, auto-renew is on at WhoGoHost, and the nameservers are still Cloudflare's.
+- [ ] **9a. Accounts and project** (runbook steps 1 and 2). **Done when:** two-factor sign-in is on for Supabase, Vercel, Cloudflare, Resend and WhoGoHost, and `ohun-production` exists in the chosen region on the Pro plan with `private` not exposed.
+- [ ] **9b. Database** (steps 3 to 5): the app commit `321238c` must be deployed before 0032 (it is, on ohun.ng, once `main` has been pushed since); apply 0001 to 0032 in order; seed; check the schema; check the buckets. **Done when:** `npm run check:schema` run against production returns "No rows returned" and the bucket query matches the runbook's table.
+- [ ] **9c. Email and auth** (steps 6, 7 and 8): the Resend production key, custom sender, the Supabase production auth settings, the two RedirectTo templates, and the Turnstile secret in the production project. **Done when:** a sign-in email from the production sender reaches Gmail with SPF and DKIM passing.
+- [x] **9d-1. Hosting and DNS structure** (steps 9 and 10): Vercel project, domain, `www` redirect, Cloudflare records. Done on 2026-11-16, against the development database.
+- [ ] **9d-2. Switch to production:** change Vercel's Production variables to the production Supabase project's (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`), a new `RESEND_API_KEY` and a new `RATE_LIMIT_PEPPER` (both Secret), then Redeploy. **Done when:** ohun.ng, still behind the login, signs you in against the production project and the development accounts are gone from it.
+- [ ] **9e. First admin** (step 11). **Done when:** you are an admin, the cofounder is a Manager at `/admin/team`, and the campus limits are set.
+- [ ] **9f. Checks on a phone** (step 12). **Done when:** all ten checks in the runbook pass.
+- [ ] **9g. Domain renewal** (step 13). **Done when:** the expiry date is in your calendar twice, auto-renew is on at WhoGoHost, and the nameservers are still Cloudflare's.
 
 ## 10. Uptime monitor
 
-Once ohun.ng is live, add a free UptimeRobot HTTP(s) monitor on https://ohun.ng, checking every 5 minutes, with email alerts.
+[ ] Once ohun.ng is live, add a free UptimeRobot HTTP(s) monitor on https://ohun.ng, checking every 5 minutes, with email alerts. (While the protection is on, the monitor would only see Vercel's login page: do this after step 11.)
 **Done when:** a test alert reaches the inbox.
 
 ## 11. Go live
 
-Vercel, Deployment Protection, **Standard Protection**; put the lawyer's text in place and set the terms version at `/admin/links` (runbook step 11.7); the cofounder creates the first campaign link and shares it.
+[ ] Step 9d-2 done; then Vercel, Deployment Protection, **Standard Protection**; put the lawyer's text in place and set the terms version at `/admin/links` (runbook step 11.7); the cofounder creates the first campaign link and shares it.
 **Done when:** a person you do not know opens that link on a phone, joins, and reaches the feed.
 
 ## Not on this list, on purpose
 
-Code work: orphaned-upload cleanup and a cap on unpublished uploads (ROADMAP.md, section 5), the Continue-button page for email scanners (docs/email-templates.md), rate limits on reports and blocks (POST_BETA.md). None blocks the beta.
+Code work: orphaned-upload cleanup and a cap on unpublished uploads (ROADMAP.md, section 5), the Continue-button page for email scanners (docs/email-templates.md), rate limits on reports, blocks and problem reports (POST_BETA.md). None blocks the beta.
