@@ -102,11 +102,10 @@ export type UploadedPhoto =
  * overwrite a photo someone is already using. The bucket has no UPDATE policy,
  * so an overwrite would be refused anyway.
  *
- * RETURNS THE UUID AS WELL AS THE PATH. It has always minted one; it just did
- * not hand it back, because 0013's set_my_photo() took the whole path. 0022's
- * set_photo_slot() takes the id instead and builds the key from the caller's
- * own id server-side, so the id is what the next step needs. The path is still
- * returned for the old pair, which stays until a later cleanup landing.
+ * RETURNS THE UUID AS WELL AS THE PATH. 0013's set_my_photo() took the whole
+ * path; 0022's set_photo_slot() takes the id instead and builds the key from the
+ * caller's own id server-side, so the id is what the next step needs. The path
+ * is returned too, for the one caller that wants it.
  */
 export async function uploadAvatar(
   userId: string,

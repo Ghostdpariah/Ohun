@@ -82,9 +82,8 @@ export default async function ProfilePage({
   const onboarding = !named || needsTaste || photoStep;
 
   /*
-    Photos come from profile_photos now (0022), not profiles.photo_path. The
-    old column is still selected and still in the schema contract — a later
-    migration drops it — but nothing on this screen reads it any more.
+    Photos come from profile_photos now (0022), not profiles.photo_path, which
+    0032 dropped.
 
     A failed read is a null grid, not a dead page: PhotoGrid says so in its own
     section and everything else still renders. The signed URLs were minted

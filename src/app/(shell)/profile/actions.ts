@@ -459,6 +459,5 @@ export async function saveTaste(
 //
 // It is per photo now (0022), set through set_photo_visibility() against
 // profile_photos rather than by updating a column on profiles. The old action
-// wrote profiles.photo_visibility, which nothing reads any more; the column
-// itself goes with the drop migration.
+// wrote profiles.photo_visibility, which 0032 dropped.
 // ---------------------------------------------------------------------------

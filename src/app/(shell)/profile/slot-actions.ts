@@ -28,9 +28,8 @@ import {
  * failing the call would leave a slot pointing at a file that is gone, which
  * is the one state nothing in the app can recover from.
  *
- * These live alongside 0013's setMyPhoto/clearMyPhoto in photo-actions.ts,
- * which still write the old single-column model. Both work during the
- * transition; a later landing removes the old pair once nothing calls them.
+ * They replaced 0013's setMyPhoto/clearMyPhoto, which wrote the old
+ * single-column model and were removed with that column (0032).
  *
  * NO PATH IS EVER SENT FROM THE BROWSER. set_photo_slot takes the photo's
  * uuid and builds the key from the caller's own id, so a client cannot record

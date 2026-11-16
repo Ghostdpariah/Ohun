@@ -22,28 +22,6 @@ export const AVATAR_BUCKET = "avatars";
  */
 export const AVATAR_MAX_BYTES = 1024 * 1024;
 
-/**
- * `<owner id>/<uuid>.webp`.
- *
- * The second segment is deliberately as loose as the database's own pattern
- * (`[0-9a-f-]{36}`) rather than a strict uuid: this must accept exactly what
- * profiles_photo_path_shape accepts, or the client would refuse paths the
- * database allows. The constraint and set_my_photo() are the authority; this is
- * the cheap refusal that keeps a bad path from making a round trip.
- */
-const AVATAR_PATH =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f-]{36}\.webp$/i;
-
-/**
- * True when `path` is in `userId`'s folder and has the right shape.
- *
- * The prefix test is not redundant with the pattern: a valid-looking path in
- * someone else's folder passes the pattern and must still be refused.
- */
-export function isAvatarPathFor(userId: string, path: string): boolean {
-  return path.startsWith(`${userId}/`) && AVATAR_PATH.test(path);
-}
-
 /** The name a new upload gets. A fresh uuid, so nothing is ever overwritten. */
 export function avatarPath(userId: string, id: string): string {
   return `${userId}/${id}.webp`;
@@ -55,11 +33,10 @@ export type PhotoActionResult = { ok: true } | { ok: false; error: string };
  * Maps every photo refusal onto copy a person can act on. Shared because the
  * server actions return these strings and the browser renders them.
  *
- * P0013-P0016 come from both set_my_photo() (0013) and set_photo_slot()
- * (0022), which reuse the same four codes for the same four failures — the
- * object is missing, too large, the wrong type, or the reference is unusable.
- * That reuse is why this one map still covers both models during the
- * transition.
+ * P0013-P0016 were raised by set_my_photo() (0013, dropped in 0032) and are
+ * raised by set_photo_slot() (0022), which reuses the same four codes for the
+ * same four failures — the object is missing, too large, the wrong type, or the
+ * reference is unusable.
  *
  * P0035, P0036 and P0038 are 0022's own: a slot number outside 1 to 6, a
  * visibility value that is not one of the three, and a slot with no photo in

@@ -62,17 +62,6 @@ export const MAX_INTENTS = 4;
  */
 export const MAX_GENRES = 7;
 
-/**
- * The OLD profile-level photo setting, which had two values.
- *
- * Nothing reads or writes it any more: visibility is per photo now, with three
- * values, in photo-slots.ts. This type survives only because
- * profiles.photo_visibility is still a column and still in the schema
- * contract, so ProfileRow still has to name it. The type and the column go
- * together in the drop migration.
- */
-export type PhotoVisibility = "matches" | "everyone";
-
 /** Three pins, matching pinned_songs_position check (1..3). */
 export const MAX_PINNED_SONGS = 3;
 export const MAX_DISPLAY_NAME = 40;

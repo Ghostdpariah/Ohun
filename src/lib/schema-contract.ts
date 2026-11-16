@@ -27,17 +27,12 @@ export const SCHEMA_CONTRACT = {
       "id",
       "display_name",
       "display_name_set",
-      // 0013. The storage path, never a URL: it stays on the server and a
-      // signed URL is minted per render. photo_url (0001) is legacy and is
-      // deliberately not read any more.
-      //
-      // Readable for your OWN row only — profiles_select_own (0001) closes the
-      // rest. Another artist's path comes from artist_photo_path() (0015), not
-      // from a select on this table; selecting it directly returns no row.
-      "photo_path",
+      // Photos are not columns of this table any more: they are the six slots in
+      // profile_photos (0022), reached through my_photos() and the slot
+      // functions. photo_path (0013) and photo_visibility (0006) were dropped by
+      // 0032; photo_url (0001) is legacy and is not read.
       "genres",
       "intents",
-      "photo_visibility",
       "created_at",
       // 0016. The two consent columns the terms gate in src/proxy.ts reads:
       // it holds a member on /accept-terms while terms_accepted_at is null OR
@@ -74,7 +69,6 @@ export const SCHEMA_CONTRACT = {
       "display_name",
       "genres",
       "intents",
-      "photo_visibility",
       "whatsapp",
       "instagram",
     ],

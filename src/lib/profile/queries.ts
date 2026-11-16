@@ -3,21 +3,14 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
-import type { PhotoVisibility } from "@/lib/profile/constants";
 
 export type ProfileRow = {
   id: string;
   display_name: string;
   /** False until the person picks a name. While false, never render the name. */
   display_name_set: boolean;
-  /**
-   * Storage path in the private avatars bucket (0013), never a URL. It does not
-   * leave the server: the page turns it into a short-lived signed URL.
-   */
-  photo_path: string | null;
   genres: string[];
   intents: string[];
-  photo_visibility: PhotoVisibility;
   created_at: string;
   /** 0027. E.164 with a +, or null. Your own, never anybody else's. */
   whatsapp: string | null;
