@@ -10,6 +10,7 @@ import { selectList } from "@/lib/schema-contract";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/supabase/user";
 import { safeNext } from "@/lib/auth/finish-sign-in";
+import { Wordmark } from "@/components/wordmark";
 
 export const metadata: Metadata = {
   title: "Sign up",
@@ -70,9 +71,7 @@ export default async function SignupPage({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-6 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       <header className="flex h-[72px] items-center gap-2 pt-4">
-        <span className="text-[26px] font-extrabold tracking-[-0.5px]">
-          Ohun
-        </span>
+        <Wordmark className="text-[26px] tracking-[-0.5px]" />
         {/* Plain text pill: no official OAU logo or crest. */}
         <span className="rounded-full bg-accent-fill px-2 py-[3px] text-xs font-extrabold text-on-accent">
           OAU

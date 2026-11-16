@@ -5,6 +5,7 @@ import { DatabaseError } from "@/components/database-error";
 import { getCurrentTermsVersion } from "@/lib/referrals/queries";
 import { getProfilePageData } from "@/lib/profile/queries";
 import { safeNext } from "@/lib/auth/finish-sign-in";
+import { Wordmark } from "@/components/wordmark";
 
 export const metadata: Metadata = {
   title: "Our terms",
@@ -78,9 +79,7 @@ export default async function AcceptTermsPage({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
       <header className="flex h-[72px] items-center pt-3">
-        <span className="text-[26px] font-extrabold tracking-[-0.5px]">
-          Ohun
-        </span>
+        <Wordmark className="text-[26px] tracking-[-0.5px]" />
       </header>
 
       <AcceptForm

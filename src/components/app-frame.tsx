@@ -1,5 +1,6 @@
 import qrcode from "qrcode-generator";
 import { siteUrl } from "@/lib/env";
+import { Wordmark } from "@/components/wordmark";
 
 /**
  * The frame every screen sits in.
@@ -62,9 +63,7 @@ function AppAside() {
   return (
     <aside aria-label="About Ohun" className="app-aside">
       <div className="flex items-center gap-2.5">
-        <span className="text-[44px] font-extrabold leading-none tracking-[-1px] text-white">
-          Ohun
-        </span>
+        <Wordmark className="text-[44px] leading-none tracking-[-1px] text-white" />
         {/* Plain text pill: no official OAU logo. */}
         <span className="rounded-full bg-accent-fill px-2.5 py-1 text-xs font-extrabold text-on-accent">
           OAU
