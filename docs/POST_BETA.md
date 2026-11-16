@@ -14,7 +14,8 @@ reason written down.
 
 ## Should have for growth and retention
 
-- **M6 analytics dashboard** (play counts per track, listeners by time, cohort retention). Already roadmapped.
+- **Analytics dashboard** (play counts per track, listeners by time, cohort retention, as a screen). POST-beta, settled 2026-11-15. What is pre-beta is the weekly chart and the retention EVENTS (app_events, 0031), which are logged from the first day so this dashboard has something to read; until it exists they are read by hand in the SQL editor. Already roadmapped.
+- **Schedule the 12-month delete** (docs/queries/delete-old-rows.sql) with pg_cron or similar once there is anything old enough to delete, which is not before late 2027.
 - **campus_counts() for /admin/links top panel** — the progress bars the design asked for but we couldn't honestly build without a new SECURITY DEFINER function.
 - **Photo reordering in the grid** — drag or arrow buttons. Not critical but asked-for.
 - **Public artist pages** (visible to non-members as a growth funnel). Currently gated by is_member(). Opens a real decision about who sees what.

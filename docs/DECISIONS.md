@@ -55,7 +55,7 @@ OTHER
 13. Landing order: 0029 blocks and every filter, with test 15; then the block screens; then 0030 reports, takedowns and suspension; then /admin/reports; then the owner-facing states.
 14. ACCEPTED for the beta, recorded in docs/SECURITY.md: a cover URL already issued (the bucket is public) and a signed audio link (an hour) survive a takedown until they expire.
 
-## Matching (M4, FROZEN 2026-11-13; SQL built in 0027, app not started)
+## Matching (M4, FROZEN 2026-11-13; SQL built in 0027 and 0028, app layer built)
 On demand, not a weekly batch. A member opens /matches and their stack is computed then, cached for 24 hours. The cache is what makes "on demand" affordable: the scoring query runs once per person per day instead of once per screen open, and the stack a person half-worked-through is still the same stack when they come back that evening. It replaces the Friday-evening batch of about 5, which tied a person's whole week to one moment they might not open the app for.
 
 Top 50, ranked by a WEIGHTED score: a shared pinned song is worth 4, a shared followed artist 3, a shared genre 1, and aligned intent a flat 1 however many intents align. The weights follow how rare each signal is. Three pinned slots each makes a song overlap close to deliberate; nothing caps how many artists somebody follows, so an artist is specific but cheaper; seven broad genre buckets with up to seven picks each means two people with nothing in common still share one or two by chance. Weighting them equally let that coincidence outrank real affinity. Intent is capped at one point because it is a tiebreaker, not a signal — a bigger bonus, and a mutual meet_someone is the one that would earn it, would let dating intent outrank music, which is the opposite of what this app is. The THRESHOLD is unweighted and separate: any one shared artist, song or genre admits a candidate, and the weights only decide the order. Fifty is a cap on decision fatigue, not a limit of the data — going past it is an infinite scroll and a code change, parked in POST_BETA with a four-week review trigger.
@@ -126,6 +126,28 @@ Q11. Reshuffle seam. When a new ambient queue arrives and its first track is by 
 NEW. On /matches, when the viewer has no handles, a one-line banner above the band reads "Add WhatsApp or Instagram so matches can reach you", linked to /profile/handles.
 
 The screens were trimmed to what the schema supports: each Connections row says "Connected X ago" instead of showing shared music, and the expanded card's artist rows carry no genre label, because artists have no genre column.
+
+## M6 chart and events
+M6 CHART AND EVENTS, DECIDED 2026-11-15, after the staleness audit of the M6 entry against 0028 to 0030 and the chart design. SQL in 0031.
+
+Scope: the chart and the events are PRE-BETA; the analytics dashboard is POST-BETA (POST_BETA.md). Events come first because they cannot be backfilled.
+
+THE CHART
+1. It is the last COMPLETED Africa/Lagos week, Monday 00:00 to Sunday 24:00, shown from Monday, with movement against the week before it. Before the first week completes the screen says "The first chart drops Monday". There is no snapshot table: both weeks are computed from track_plays when asked. A track that is on this chart and was not on the week before is "New", but only when the week before had a chart; the first chart carries no badges.
+2. Rank by distinct listeners, then plays, then saves made in the window, then the earlier-published track. The track id is the last word, so two identical tracks still come out in the same order. Saves by the artist themselves do not count (a small departure from the ruling's wording). The top 20 are shown.
+3. Own plays are excluded from the chart AND from my_track_stats(), in the same migration, so the studio number and the chart agree. record_play() has never refused them and the player has no guard, so the read side is the only place they are kept out. Ambient plays were already excluded (0028).
+4. Plays by a SUSPENDED listener are excluded. Plays by a blocked listener are not: a block is a private relationship and says nothing about whether the listening happened.
+5. Blocked or suspended ARTISTS are filtered per viewer BEFORE ranking. Ranking first would leave a gap, and a gap is a visible shape for somebody a block promises to make invisible (Safety 1). Only published tracks count, so a takedown or a removal drops a track from every week.
+6. No All time tab. It would collide with the 12-month retention rule, so it returns when that rule is settled.
+7. The chart returns rank, track id and movement, and no person id, listener count or play count. The app reads the track through the normal tracks read, whose policies apply the same hiding, so there is one definition of what a viewer may see.
+
+EVENTS
+8. app_events is insert-only, written by ONE closed-set function, log_app_event(): active_day (the member opened the app), matches_opened, and handle_tapped, whose detail is the PLATFORM, whatsapp or instagram, and nothing else. An event NEVER stores another person's id. That is structural: the only id is the actor's, the detail is a CHECK over two words, and the function accepts no id. No client grants; the only way in is the function and the only way out is the SQL editor. It cascades with the member.
+9. At most one per Lagos day for each event, and per platform for handle_tapped. The ruling asked for this of active_day; it is applied to all three because the beta's questions are "did they, on day N" and not "how many times", and because it bounds what a browser can write to four rows a member a day. If a count is wanted later it is one dropped index away.
+10. The privacy draft gets a line for them. The draft was accurate about M1 to M3 and does not yet cover what M4 and M5 added (match decisions, contact handles, blocks, reports, suspensions); the lawyer's version has to.
+
+RETENTION
+11. A manual 12-month delete in docs/queries/delete-old-rows.sql, for track_plays, ambient_taps and app_events. Not scheduled.
 
 ## Infrastructure and money
 Dev Supabase project is separate from production. Production needs Supabase Pro (free tier has 5 GB egress and pauses), Vercel Pro (Hobby is non-commercial), Resend (free is 100 emails/day; Pro for the launch month). Domain ohun.ng is registered at Whogohost with DNS on Cloudflare.

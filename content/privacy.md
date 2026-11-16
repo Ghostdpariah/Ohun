@@ -10,6 +10,10 @@ though, which is the part worth reading.
 - **Your taste**: the genres and intents you pick, and the three songs you pin.
 - **What you listen to**: which tracks you played and when, which artists you
   follow, and which tracks you saved.
+- **That you used the app, in outline**: which days you opened Ohun, which days
+  you opened Matches, and which days you tapped out to WhatsApp or Instagram
+  (which one, never whose). We use it to find out whether Ohun is worth coming
+  back to. It never records another member.
 - **That you agreed to these documents**, which version you agreed to, and that
   you confirmed you are 18 or older.
 - **Which invite link you joined through**, so the person who invited you can

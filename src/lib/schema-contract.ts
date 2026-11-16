@@ -11,7 +11,10 @@
  * listed: `invites` (invite_is_redeemable, redeem_invite) and
  * `signup_attempts` (check_rate_limit) are never queried directly. So is
  * `track_plays`: it has no client grants at all, and its only ways in and out
- * are record_play() and my_track_stats() (0012).
+ * are record_play() and my_track_stats() (0012). So is `app_events` (0031):
+ * no client grants, written only by log_app_event(), read only in the SQL
+ * editor. The chart tables are the existing `tracks` and `artists`, read for
+ * the ids weekly_chart() (0031) returns, so 0031 adds no column to this file.
  *
  * Adding a column here without adding it in a migration makes check:schema
  * fail. Adding it in a migration without listing it here is allowed but
