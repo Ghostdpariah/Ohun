@@ -249,6 +249,7 @@ wait
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | `.env.local`, inlined into the bundle | public |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `.env.local`, inlined into the bundle | public — protected by RLS |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `.env.local`, inlined into the bundle; required in production (the app fails closed without it) | public. The Turnstile SECRET is never in the app: it is in the Supabase dashboard (docs/captcha.md) |
 | `RATE_LIMIT_PEPPER` | `.env.local`, server only, **min 32 chars** | server process only — never in a bundle, never in the database |
 | `SUPABASE_SERVICE_ROLE_KEY` | **not used anywhere** | nobody |
 
