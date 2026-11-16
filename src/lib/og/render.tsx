@@ -18,36 +18,52 @@ export const OG_CONTENT_TYPE = "image/png";
 
 const FONT = "Plus Jakarta Sans";
 
-/** The "O" mark: a gold ring, the same drawing as the app icon. */
-function Ring({ size }: { size: number }) {
+// The ring that stands in for the "O" of the wordmark, as fractions of the font
+// size (height and gap) and of the ring's own height (stroke).
+const RING_HEIGHT = 0.76;
+const RING_STROKE = 0.2;
+const RING_GAP = 0.03;
+// Where the top of the letters sits inside a line box of height 1 (the top of the
+// capital O, and of the "h", measured from the top of the box), as a fraction of
+// the font size. The ring is placed by this rather than by baseline alignment,
+// because an empty box has no baseline and flexbox invents one for it.
+const RING_TOP = 0.164;
+
+/**
+ * The wordmark: the gold ring IS the "O" of "Ohun", so it reads Ohun and not
+ * "O Ohun". The ring is the same drawing as the app icon, sized to the letter it
+ * replaces (the capital O of Plus Jakarta Sans ExtraBold measures about 0.76 of the
+ * font size tall and 0.78 wide, with a stroke of 0.15) and with its top and bottom on the same lines as the letters beside it.
+ *
+ * `size` is the FONT size of the word, not the ring's.
+ */
+function Wordmark({ size }: { size: number }) {
+  const ring = Math.round(size * RING_HEIGHT);
+
   return (
     <div
       style={{
-        width: size,
-        height: size,
-        boxSizing: "border-box",
-        borderRadius: 9999,
-        border: `${Math.round(size * 0.205)}px solid ${BRAND.gold}`,
+        display: "flex",
+        alignItems: "flex-start",
+        fontSize: size,
+        fontWeight: 800,
+        lineHeight: 1,
+        color: BRAND.text,
+        letterSpacing: -size * 0.02,
       }}
-    />
-  );
-}
-
-function Wordmark({ size }: { size: number }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: size * 0.2 }}>
-      <Ring size={size} />
+    >
       <div
         style={{
-          display: "flex",
-          fontSize: size * 0.95,
-          fontWeight: 800,
-          color: BRAND.text,
-          letterSpacing: -size * 0.02,
+          width: ring,
+          height: ring,
+          boxSizing: "border-box",
+          borderRadius: 9999,
+          border: `${Math.round(ring * RING_STROKE)}px solid ${BRAND.gold}`,
+          marginTop: Math.round(size * RING_TOP),
+          marginRight: Math.round(size * RING_GAP),
         }}
-      >
-        Ohun
-      </div>
+      />
+      <div style={{ display: "flex" }}>hun</div>
     </div>
   );
 }
@@ -67,7 +83,7 @@ function DefaultCard() {
         fontFamily: `"${FONT}"`,
       }}
     >
-      <Wordmark size={132} />
+      <Wordmark size={125} />
 
       <div style={{ display: "flex", flexDirection: "column", gap: 36 }}>
         <div
@@ -122,7 +138,7 @@ function JoinCard({ preview }: { preview: Exclude<JoinPreview, { kind: "default"
         fontFamily: `"${FONT}"`,
       }}
     >
-      <Wordmark size={76} />
+      <Wordmark size={72} />
 
       <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
         <div
