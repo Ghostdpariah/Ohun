@@ -80,7 +80,12 @@ Do the runbook's four "Gates" first; they are steps 5 to 8 above plus the lawyer
 - **9f. Checks on a phone** (step 12). **Done when:** all ten checks in the runbook pass.
 - **9g. Domain renewal** (step 13). **Done when:** the expiry date is in your calendar twice, auto-renew is on at WhoGoHost, and the nameservers are still Cloudflare's.
 
-## 10. Go live
+## 10. Uptime monitor
+
+Once ohun.ng is live, add a free UptimeRobot HTTP(s) monitor on https://ohun.ng, checking every 5 minutes, with email alerts.
+**Done when:** a test alert reaches the inbox.
+
+## 11. Go live
 
 Vercel, Deployment Protection, **Standard Protection**; put the lawyer's text in place and set the terms version at `/admin/links` (runbook step 11.7); the cofounder creates the first campaign link and shares it.
 **Done when:** a person you do not know opens that link on a phone, joins, and reaches the feed.
