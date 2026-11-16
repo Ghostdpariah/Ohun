@@ -30,6 +30,8 @@
 **Technical records**
 - **Sign-in attempts.** To stop somebody hammering the sign-in form, Ohun counts attempts per address and per network. It stores a one-way digest of the address and of the IP address, never the values themselves.
 - **Hosting records.** The services that run Ohun keep ordinary request logs, which include IP addresses.
+- **Error reports.** When the app crashes, a report goes to Sentry: what failed and in which page, your browser type and the app version. Email addresses, contact handles, phone numbers and anything after a question mark in a web address are removed before it is sent, and nothing records your screen.
+- **Problem reports.** If you use "Report a problem" in Settings, the team receives your message, your display name, the page you came from, the time, your browser and the app version, by email. Nothing is stored in the app.
 
 # How long each is kept
 
@@ -57,7 +59,7 @@
 
 # Who else handles this data
 
-Ohun runs on Supabase, which stores the data and sends sign-in emails through Resend. Vercel runs the app. Cloudflare runs the domain name and checks, with its Turnstile tool, that a request for a sign-in link comes from a person; it sees your browser and your IP address when the sign-in form loads. When you search for a song to pin, what you type is sent from your browser to Apple's iTunes Search. These services process data to run the service. Nothing is sold, and nothing is handed to an advertiser.
+Ohun runs on Supabase, which stores the data and sends sign-in emails through Resend. Vercel runs the app. Sentry receives error reports. Cloudflare runs the domain name and checks, with its Turnstile tool, that a request for a sign-in link comes from a person; it sees your browser and your IP address when the sign-in form loads. When you search for a song to pin, what you type is sent from your browser to Apple's iTunes Search. These services process data to run the service. Nothing is sold, and nothing is handed to an advertiser.
 
 # What you can ask for
 

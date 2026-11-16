@@ -167,6 +167,7 @@ If the project already exists from the preview setup, use it.
 | `RESEND_API_KEY` | the `ohun-production` key (step 6) | Secret |
 | `EMAIL_FROM` | the sender address chosen in "Decide first" | plain |
 | `APPLICATIONS_NOTIFY_EMAIL` | the contact mailbox chosen in "Decide first" | plain |
+| `NEXT_PUBLIC_SENTRY_DSN` | optional: the Sentry project's DSN (docs/sentry.md). Leave it out and no error monitoring loads | plain |
 
 4. **Settings, Domains:** add `PROD-URL`'s host. Vercel then shows the DNS records it wants; do them in step 10, then come back and wait for the green tick.
 5. **Settings, Deployment Protection.** During the preview phase this was set to protect all deployments. At launch change it to **Standard Protection** so the production domain is public and previews stay protected. Do this last, at go-live.

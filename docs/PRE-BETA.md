@@ -27,12 +27,17 @@ The founder agreement, the artist terms, written commitments from the first arti
 docs/captcha.md, steps 1 to 3 for **widget 1 (development and preview)**: create it in Cloudflare, put its site key in `.env.local` as `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, put its secret in the **development** Supabase project and switch on "Enable CAPTCHA protection". Add the line `NEXT_PUBLIC_TURNSTILE_SITE_KEY=` to `.env.example` by hand. Restart `npm run dev`.
 **Done when:** `/signup` on localhost shows the check, a link request through it sends the email, and the Supabase dashboard shows CAPTCHA protection on.
 
+## 4a. Error monitoring (optional, 15 minutes)
+
+docs/sentry.md: create the free Sentry project, put its DSN in `.env.local` as `NEXT_PUBLIC_SENTRY_DSN` and in Vercel (Preview and Production), add the email alert for new issues. Add the line `NEXT_PUBLIC_SENTRY_DSN=` to `.env.example` by hand.
+**Done when:** `throw new Error("sentry test")` in the browser console on localhost shows up in Sentry with no email, query string or user in it, and the alert email arrives.
+
 ## 5. Vercel preview, then the iPhone
 
 1. GitHub: a new **private** repository `ohun` with nothing ticked, then `git remote add origin https://github.com/YOUR-USERNAME/ohun.git` and `git push -u origin main`.
 2. Vercel: Add New, Project, import `ohun`, name it `ohun`, Deploy with no variables. That first build is a Production build that fails at runtime: ignore it.
 3. Vercel, Settings, Deployment Protection: **All Deployments**.
-4. Vercel, Settings, Environment Variables, **Preview only**, these names: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL` (`https://ohun-git-preview-YOUR-SLUG.vercel.app`, for the branch `preview` only), `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (widget 1), `RATE_LIMIT_PEPPER` (a new `openssl rand -hex 32`, Secret), `RESEND_API_KEY` (Secret), `EMAIL_FROM`, `APPLICATIONS_NOTIFY_EMAIL`.
+4. Vercel, Settings, Environment Variables, **Preview only**, these names: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL` (`https://ohun-git-preview-YOUR-SLUG.vercel.app`, for the branch `preview` only), `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (widget 1), `RATE_LIMIT_PEPPER` (a new `openssl rand -hex 32`, Secret), `RESEND_API_KEY` (Secret), `EMAIL_FROM`, `APPLICATIONS_NOTIFY_EMAIL`, and optionally `NEXT_PUBLIC_SENTRY_DSN` (step 4a).
 5. Add the preview host to widget 1's hostnames (docs/captcha.md, step 1).
 6. `git push origin main:preview`. Open the preview URL, sign in to Vercel when asked.
 7. Supabase (**development**): Authentication, URL Configuration, Redirect URLs: add the preview URL with `/auth/callback` and with `/auth/confirm`. Leave Site URL alone. Check that the Magic Link and Confirm signup templates are still the **stock** ones: until step 9, the iPhone must use the same-browser link.
