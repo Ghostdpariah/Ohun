@@ -224,6 +224,7 @@ Code: src/lib/captcha/constants.ts (the field name, the site key, `captchaRequir
 - The two new messages (captcha_required, captcha_failed) are in SIGNUP_ERRORS in src/lib/auth-messages.ts. A Supabase refusal is recognised by `error.code === "captcha_failed"` or the word "captcha" in the message; the exact code Supabase returns was not confirmed from its docs, so the second test is the safety net.
 
 ## Pre-beta documents written 2026-11-15
+- **docs/PRE-BETA.md is the list of what is left for the user to do**, in order, each with a "done when". Read it before anything else on this subject; it is the only place that orders the human tasks.
 - docs/captcha.md (Turnstile steps), docs/email-templates.md (the token-hash templates, and what they change on phones) and docs/RUNBOOK-production.md (every step from nothing to a working production, with the decisions listed first). None of the steps in them has been done; they are for the user to follow and none was tried against a real Supabase, Cloudflare or Vercel project. The runbook's region recommendation (London, `eu-west-2`) is reasoning, not a measurement from Lagos: Supabase offers no African region.
 
 ## Build and deploy notes

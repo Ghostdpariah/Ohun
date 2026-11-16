@@ -29,5 +29,6 @@ Already true, so NOT part of M6 (this entry used to say otherwise): track_plays.
 The 12-month retention rule is a manual delete, docs/queries/delete-old-rows.sql, covering track_plays, ambient_taps and app_events. Nothing is old enough to need it for a year, so it is not scheduled.
 
 ## 5. Before the beta (non-code, track with the user)
+The ordered list, with a "done when" for each, is docs/PRE-BETA.md. What follows is the unordered background.
 Production Supabase (Pro) and Vercel Pro deploy; production Site URL and redirect URLs; both Supabase email templates changed to the token-hash link (/auth/confirm?token_hash=...&type=email); CAPTCHA (code built 2026-11-15, steps in docs/captcha.md, Supabase switch still to turn on); real Terms/Privacy reviewed by a Nigerian lawyer, then set_terms_version to publish them; phone tests including an iPhone; cleanup of orphaned storage uploads and a cap on unpublished uploads; schedule cleanup_rate_limit_rows (pg_cron, in 0032: applied to development, production through the runbook); the founder agreement and artist terms; written artist commitments and student interviews.
 Applying 0016-0020 to the production project is NOT a repeat of the development run: read the 42P13 section in STATUS.md and run its catalog query first. `npm run build` now passes on the user's machine, so that item is closed.
