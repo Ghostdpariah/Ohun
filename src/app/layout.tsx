@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { AppFrame } from "@/components/app-frame";
 import { ThemeProvider } from "@/components/theme-provider";
 import { themeInitScript } from "@/lib/theme";
 
@@ -31,7 +32,9 @@ export default function RootLayout({
         {/* Runs before the rest of the body paints, so a dark-mode visitor
             never sees a white flash. Kept inline on purpose. */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <AppFrame>{children}</AppFrame>
+        </ThemeProvider>
       </body>
     </html>
   );

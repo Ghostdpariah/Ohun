@@ -51,7 +51,7 @@ export function NowPlaying() {
 
   if (!current) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center px-8 text-center">
+      <div className="flex min-h-dvh flex-col items-center justify-center px-8 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-center">
         <AudioLines aria-hidden="true" size={40} className="text-muted" />
         <h1 className="mt-4 text-lg font-extrabold">Nothing playing</h1>
         <p className="mt-1 text-sm text-muted">
@@ -74,7 +74,7 @@ export function NowPlaying() {
   const followingThis = pendingFollowIds.has(current.artist_id);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full flex-col px-6 pb-8 pt-4">
+    <div className="mx-auto flex min-h-dvh w-full flex-col px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
       <header className="flex h-14 items-center justify-between">
         <BackButton label="Close player" direction="down" />
 

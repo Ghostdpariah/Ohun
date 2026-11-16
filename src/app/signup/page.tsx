@@ -69,7 +69,7 @@ export default async function SignupPage({
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-6 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       <header className="flex h-[72px] items-center gap-2 pt-4">
         <span className="text-[26px] font-extrabold tracking-[-0.5px]">
           Ohun

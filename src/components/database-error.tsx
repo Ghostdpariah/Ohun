@@ -17,7 +17,7 @@ export function DatabaseError({
   const showDetails = process.env.NODE_ENV !== "production";
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col justify-center px-5">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col justify-center px-5 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       <h1 className="text-[22px] font-extrabold tracking-[-0.4px]">
         Something went wrong
       </h1>

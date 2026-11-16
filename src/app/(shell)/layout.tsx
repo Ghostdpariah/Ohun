@@ -29,7 +29,7 @@ export default function ShellLayout({
     <PlayerProvider>
       <LogEventOnMount name="active_day" />
       <div className="flex h-dvh justify-center bg-surface-1">
-        <div className="flex h-full w-full max-w-[480px] flex-col bg-bg">
+        <div className="flex h-full w-full max-w-[480px] flex-col bg-bg pt-[env(safe-area-inset-top)]">
           <main className="flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]">
             {children}
           </main>

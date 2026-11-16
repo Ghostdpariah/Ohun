@@ -151,3 +151,87 @@
     }
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Desktop backdrop. Wider than 768 px only: a phone is untouched.
+
+   The app stays the one centred 480 px column, drawn as a phone-shaped card on
+   the navy brand colour (--on-accent), with a soft shadow in the overlay token and
+   a hairline border, which is what shows the card's edge in dark mode, where its
+   background is the same navy as the backdrop.
+   From 900 px up the space to its left carries the wordmark, a tagline and a QR
+   code (src/components/app-frame.tsx); below that there is only room for the
+   card.
+
+   The card is a size container, so `100cqh` is its height. Inside it h-dvh and
+   min-h-dvh are pointed at that, which is what a full-height screen means in a
+   card shorter than the window. It also makes the card the containing block for
+   anything positioned inside it. Bottom sheets are portalled to the body and
+   centre on the window, which is the same centre as the card.
+--------------------------------------------------------------------------- */
+.app-frame,
+.app-card {
+  display: contents;
+}
+
+.app-aside {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  html {
+    background-color: var(--on-accent);
+  }
+
+  body {
+    background-color: transparent;
+  }
+
+  .app-frame {
+    display: block;
+    box-sizing: border-box;
+    min-height: 100dvh;
+    padding: 1.5rem 0;
+    background-color: var(--on-accent);
+  }
+
+  .app-card {
+    display: block;
+    position: relative;
+    box-sizing: border-box;
+    width: 480px;
+    height: calc(100dvh - 3rem);
+    margin: 0 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: 2rem;
+    background-color: var(--bg);
+    box-shadow: 0 25px 50px -12px var(--overlay);
+    container-type: size;
+  }
+
+  .app-card .h-dvh {
+    height: 100cqh;
+  }
+
+  .app-card .min-h-dvh {
+    min-height: 100cqh;
+  }
+}
+
+@media (min-width: 900px) {
+  .app-aside {
+    display: flex;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: calc((100% - 480px) / 2);
+    box-sizing: border-box;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 clamp(1.5rem, 4vw, 4rem);
+  }
+}

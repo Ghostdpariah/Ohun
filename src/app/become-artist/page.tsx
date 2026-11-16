@@ -64,7 +64,7 @@ export default async function BecomeArtistPage() {
   const ago = pending && app ? timeAgo(app.createdAt) : null;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-10">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
       <header className="flex h-[72px] items-center gap-3 pt-3">
         <Link
           href="/settings"

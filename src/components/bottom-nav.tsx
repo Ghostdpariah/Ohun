@@ -17,7 +17,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="flex h-[var(--h-nav)] shrink-0 items-center justify-around border-t border-border bg-bg pb-2"
+      className="flex h-[calc(var(--h-nav)+env(safe-area-inset-bottom))] shrink-0 items-center justify-around border-t border-border bg-bg pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       {TABS.map(({ href, label, Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);

@@ -217,7 +217,7 @@ export default async function JoinPage({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-5 pb-10">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
       <header className="flex h-[72px] items-center gap-2 pt-4">
         <span className="text-[26px] font-extrabold tracking-[-0.5px]">
           Ohun

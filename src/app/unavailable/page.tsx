@@ -31,7 +31,7 @@ export const metadata: Metadata = {
  */
 export default function UnavailablePage() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col justify-center px-5">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col justify-center px-5 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       <h1 className="text-[26px] font-extrabold leading-[1.15] tracking-[-0.6px]">
         Ohun is temporarily unavailable
       </h1>
