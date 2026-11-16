@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { requestJoinLink, type JoinState } from "@/app/join/[slug]/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CaptchaField } from "@/components/captcha/captcha-field";
+import { captchaRequired } from "@/lib/captcha/constants";
 import { JOIN_FIELDS } from "@/lib/referrals/constants";
 
 const INITIAL: JoinState = { status: "idle" };
@@ -40,6 +42,10 @@ export function JoinForm({
     requestJoinLink,
     INITIAL,
   );
+
+  // The security check: the button stays off until it has a token (see
+  // CaptchaField), so a form is never sent while the check is still loading.
+  const [captchaReady, setCaptchaReady] = useState(!captchaRequired());
 
   const error = state.status === "error" ? state : null;
   const sent = state.status === "sent" ? state : null;
@@ -160,7 +166,14 @@ export function JoinForm({
             : "They will only ever see how many people joined through their link, never who."}
         </p>
 
-        <Button type="submit" size="lg" disabled={pending} className="mt-4 w-full">
+        <CaptchaField resetKey={state} onReadyChange={setCaptchaReady} />
+
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending || !captchaReady}
+          className="mt-4 w-full"
+        >
           {pending ? "Sending…" : "Send my sign-in link"}
         </Button>
       </form>

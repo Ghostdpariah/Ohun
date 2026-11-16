@@ -29,6 +29,14 @@ export const SIGNUP_ERRORS = {
     title: "Too many attempts",
     body: "Wait a few minutes before trying another code.",
   },
+  captcha_required: {
+    title: "Complete the security check first",
+    body: "Finish the check above the button, then send the link again. If it will not load, reload the page.",
+  },
+  captcha_failed: {
+    title: "The security check did not go through",
+    body: "Try the check again, then send the link again.",
+  },
   not_configured: {
     title: "Sign-in is not configured",
     body: "Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local, then restart the dev server.",

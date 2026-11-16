@@ -11,6 +11,7 @@ import {
 import { clientIp, pseudonymise } from "@/lib/rate-limit";
 import { logDevError } from "@/lib/log";
 import { SIGNUP_ERRORS } from "@/lib/auth-messages";
+import { captchaRequired, readCaptchaToken } from "@/lib/captcha/constants";
 import { REFERRAL_ERRORS, referralMessage } from "@/lib/referrals/messages";
 import { getLinkStatus } from "@/lib/referrals/queries";
 import {
@@ -99,6 +100,19 @@ export async function requestJoinLink(
       field: "consent",
       title: REFERRAL_ERRORS.consent_required.title,
       message: REFERRAL_ERRORS.consent_required.body,
+    };
+  }
+
+  // The security check (Cloudflare Turnstile), refused before anything is counted
+  // or looked up. Production fails closed: no token, no link. Supabase decides
+  // whether the token is genuine when it is passed on below.
+  const captchaToken = readCaptchaToken(formData);
+
+  if (captchaRequired() && captchaToken === null) {
+    return {
+      status: "error",
+      title: SIGNUP_ERRORS.captcha_required.title,
+      message: SIGNUP_ERRORS.captcha_required.body,
     };
   }
 
@@ -199,6 +213,9 @@ export async function requestJoinLink(
     options: {
       shouldCreateUser: true,
       emailRedirectTo: `${origin}/auth/callback`,
+      // Verified by Supabase with Cloudflare, once. Left out only in development
+      // with no site key.
+      ...(captchaToken ? { captchaToken } : {}),
       // These three ride along in auth user_metadata, which anyone holding the
       // public anon key can write — so they are a convenience for the callback,
       // never a source of truth. redeem_referral() re-validates every one that
@@ -227,6 +244,15 @@ export async function requestJoinLink(
       return {
         status: "error",
         message: "Please wait a minute before asking for another link.",
+      };
+    }
+
+    // The security check was refused, or there was none and Supabase wants one.
+    if (sendError.code === "captcha_failed" || /captcha/i.test(sendError.message)) {
+      return {
+        status: "error",
+        title: SIGNUP_ERRORS.captcha_failed.title,
+        message: SIGNUP_ERRORS.captcha_failed.body,
       };
     }
 

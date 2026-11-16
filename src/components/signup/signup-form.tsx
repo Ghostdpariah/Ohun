@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { CaptchaField } from "@/components/captcha/captcha-field";
 import { SIGNUP_ERRORS, isSignupErrorKey } from "@/lib/auth-messages";
+import { captchaRequired } from "@/lib/captcha/constants";
 
 const INITIAL: SignupState = { status: "idle" };
 
@@ -32,6 +34,11 @@ export function SignupForm({ initialError }: { initialError?: string }) {
     requestSignInLink,
     INITIAL,
   );
+
+  // The security check. The button stays off until it has produced a token (or
+  // when none is needed), so nobody sends a form and reads an error for
+  // something that was still loading.
+  const [captchaReady, setCaptchaReady] = useState(!captchaRequired());
 
   const [showCode, setShowCode] = useState(false);
   const mode: SignupMode = showCode ? "join" : "signin";
@@ -164,10 +171,12 @@ export function SignupForm({ initialError }: { initialError?: string }) {
           ) : null}
         </div>
 
+        <CaptchaField resetKey={state} onReadyChange={setCaptchaReady} />
+
         <Button
           type="submit"
           size="lg"
-          disabled={pending}
+          disabled={pending || !captchaReady}
           className="mt-5 w-full"
         >
           {pending ? "Sending…" : "Send my sign-in link"}

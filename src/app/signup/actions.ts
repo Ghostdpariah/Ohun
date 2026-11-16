@@ -11,6 +11,7 @@ import {
 import { clientIp, pseudonymise } from "@/lib/rate-limit";
 import { logDevError } from "@/lib/log";
 import { SIGNUP_ERRORS } from "@/lib/auth-messages";
+import { captchaRequired, readCaptchaToken } from "@/lib/captcha/constants";
 
 export type SignupMode = "join" | "signin";
 
@@ -73,6 +74,21 @@ export async function requestSignInLink(
       mode,
       field: "email",
       message: "Enter a valid email address.",
+    };
+  }
+
+  // The security check (Cloudflare Turnstile). Refused here, BEFORE anything is
+  // counted or looked up, so a request with no token costs the database nothing.
+  // In production this fails closed: no token, no link. Whether the token is
+  // genuine is Supabase's to decide when it is passed on below.
+  const captchaToken = readCaptchaToken(formData);
+
+  if (captchaRequired() && captchaToken === null) {
+    return {
+      status: "error",
+      mode,
+      title: SIGNUP_ERRORS.captcha_required.title,
+      message: SIGNUP_ERRORS.captcha_required.body,
     };
   }
 
@@ -160,6 +176,9 @@ export async function requestSignInLink(
       shouldCreateUser: mode === "join",
       emailRedirectTo: `${origin}/auth/callback`,
       ...(mode === "join" ? { data: { invite_code: code } } : {}),
+      // Supabase verifies it with Cloudflare, once, and refuses the request if it
+      // is false. Left out entirely when there is none (development only).
+      ...(captchaToken ? { captchaToken } : {}),
     },
   });
 
@@ -174,6 +193,17 @@ export async function requestSignInLink(
         status: "error",
         mode,
         message: "Please wait a minute before asking for another link.",
+      };
+    }
+
+    // The security check was refused, or there was none and Supabase wants one.
+    // Answered before the unknown-account rule below, which must never swallow it.
+    if (sendError.code === "captcha_failed" || /captcha/i.test(sendError.message)) {
+      return {
+        status: "error",
+        mode,
+        title: SIGNUP_ERRORS.captcha_failed.title,
+        message: SIGNUP_ERRORS.captcha_failed.body,
       };
     }
 
