@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DatabaseError } from "@/components/database-error";
+import { LogEventOnMount } from "@/components/events/log-event-on-mount";
 import { MatchesHeader } from "@/components/matches/matches-header";
 import { MatchesScreen } from "@/components/matches/matches-screen";
 import { HandlesSavedNotice } from "@/components/profile/handles-saved-notice";
@@ -77,6 +78,7 @@ export default async function MatchesPage({
 
     return (
       <div className="px-5 pb-6">
+        <LogEventOnMount name="matches_opened" />
         <MatchesHeader connectionCount={0} hidePill />
         {notice}
         <NoPhotoState slots={slots} removed={removed} />
@@ -110,14 +112,20 @@ export default async function MatchesPage({
       ? Boolean(handles.whatsapp || handles.instagram)
       : true;
 
+  // matches_opened (0031): the member opened Matches, whatever state it is in.
+  // The no-photo screen above counts too; a failed read of the stack does not,
+  // because nothing opened.
   return (
-    <MatchesScreen
-      cards={cards}
-      initialDetails={initialDetails}
-      initialConnectionCount={connectionCount}
-      hasHandles={hasHandles}
-      ambientTracks={ambientQueue ?? []}
-      notice={notice}
-    />
+    <>
+      <LogEventOnMount name="matches_opened" />
+      <MatchesScreen
+        cards={cards}
+        initialDetails={initialDetails}
+        initialConnectionCount={connectionCount}
+        hasHandles={hasHandles}
+        ambientTracks={ambientQueue ?? []}
+        notice={notice}
+      />
+    </>
   );
 }

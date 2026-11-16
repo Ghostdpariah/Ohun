@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MessageSquare } from "lucide-react";
+import { HandleLink } from "@/components/matches/handle-link";
 import {
   HANDLES_HREF_FROM_MATCHES,
   instagramUrl,
@@ -75,26 +76,24 @@ export function MutualPanel({
         </p>
 
         {whatsappLink ? (
-          <a
+          <HandleLink
+            platform="whatsapp"
             href={whatsappLink}
-            target="_blank"
-            rel="noopener noreferrer"
             className="mt-5 flex h-[52px] items-center justify-center gap-2 rounded-full bg-accent-fill text-[15px] font-extrabold text-on-accent"
           >
             <MessageSquare aria-hidden="true" size={20} strokeWidth={2.2} />
             WhatsApp {displayName}
-          </a>
+          </HandleLink>
         ) : null}
 
         {instagramLink ? (
-          <a
+          <HandleLink
+            platform="instagram"
             href={instagramLink}
-            target="_blank"
-            rel="noopener noreferrer"
             className="mt-2.5 flex h-[52px] items-center justify-center gap-2 rounded-full bg-surface-2 text-[15px] font-bold text-text"
           >
             @{instagram} on Instagram
-          </a>
+          </HandleLink>
         ) : null}
 
         {viewerHasHandles ? (

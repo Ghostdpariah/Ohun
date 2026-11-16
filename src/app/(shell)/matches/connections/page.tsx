@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronLeft, MessageSquare } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { ConnectionRow } from "@/components/matches/connection-row";
+import { HandleLink } from "@/components/matches/handle-link";
 import { getConnections } from "@/lib/matches/queries";
 import { instagramUrl, whatsappUrl } from "@/lib/matches/handles";
 import { timeAgo } from "@/lib/time";
@@ -119,27 +120,25 @@ export default async function ConnectionsPage() {
 
                 <div className="flex gap-2">
                   {whatsappLink ? (
-                    <a
+                    <HandleLink
+                      platform="whatsapp"
                       href={whatsappLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`WhatsApp ${connection.displayName}`}
+                      ariaLabel={`WhatsApp ${connection.displayName}`}
                       className="flex size-11 items-center justify-center rounded-full bg-accent-fill text-on-accent"
                     >
                       <MessageSquare aria-hidden="true" size={20} strokeWidth={2.2} />
-                    </a>
+                    </HandleLink>
                   ) : null}
 
                   {instagramLink ? (
-                    <a
+                    <HandleLink
+                      platform="instagram"
                       href={instagramLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${connection.displayName} on Instagram`}
+                      ariaLabel={`${connection.displayName} on Instagram`}
                       className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text"
                     >
                       <InstagramGlyph />
-                    </a>
+                    </HandleLink>
                   ) : null}
                 </div>
               </ConnectionRow>
