@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Search } from "lucide-react";
 
 export function FeedHeader() {
@@ -13,13 +14,13 @@ export function FeedHeader() {
         </span>
       </div>
 
-      <button
-        type="button"
+      <Link
+        href="/search"
         aria-label="Search"
         className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
       >
         <Search aria-hidden="true" size={22} strokeWidth={2} />
-      </button>
+      </Link>
     </header>
   );
 }
