@@ -3,13 +3,17 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { ChevronDown, Music2 } from "lucide-react";
 import { IntentChips } from "@/components/matches/intent-chips";
+import {
+  followStarts,
+  pointerKindOf,
+  releasedAsDrag,
+  travelOf,
+  type PointerKind,
+} from "@/lib/matches/gesture";
 import type { MatchCardData, MatchDetail } from "@/lib/matches/types";
 
 /** How far a card has to travel before letting go counts as a decision. */
 const SWIPE_THRESHOLD = 90;
-
-/** Movement below this is a tap, not a drag, so the photo buttons still work. */
-const DRAG_START = 6;
 
 const FLY_MS = 180;
 
@@ -40,6 +44,13 @@ type Props = {
  * Pointer capture is taken only after the pointer has really moved. Capturing
  * on pointerdown would redirect the click that follows to this wrapper and
  * strand the photo buttons and "See more" inside it.
+ *
+ * TAP OR DRAG. A mouse is a drag as soon as it has moved 6 px sideways, as it
+ * always was. A finger is not decided by its first few pixels, because an
+ * ordinary tap wobbles by about that much: the card waits until the finger has
+ * clearly gone somewhere, and the gesture is called a tap or a drag when the
+ * finger LIFTS, from the total movement and how long it took. The rules and the
+ * numbers are in src/lib/matches/gesture.ts.
  */
 export function MatchCard({
   card,
@@ -54,6 +65,12 @@ export function MatchCard({
   const [flying, setFlying] = useState<"pass" | "hi" | null>(null);
 
   const startX = useRef<number | null>(null);
+  const startY = useRef(0);
+  const startAt = useRef(0);
+  /** A mouse, or a finger or pen: they are decided by different rules. */
+  const kind = useRef<PointerKind>("mouse");
+  /** The furthest the pointer has been from where it landed. */
+  const maxTravel = useRef(0);
   const dxRef = useRef(0);
   const captured = useRef(false);
   /** True once a drag has happened, so the click that ends it is ignored. */
@@ -65,6 +82,10 @@ export function MatchCard({
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     if (flying) return;
     startX.current = event.clientX;
+    startY.current = event.clientY;
+    startAt.current = event.timeStamp;
+    kind.current = pointerKindOf(event.pointerType);
+    maxTravel.current = 0;
     dxRef.current = 0;
     captured.current = false;
     dragged.current = false;
@@ -75,9 +96,16 @@ export function MatchCard({
 
     const delta = event.clientX - startX.current;
 
-    if (!captured.current && Math.abs(delta) > DRAG_START) {
+    maxTravel.current = Math.max(
+      maxTravel.current,
+      travelOf(kind.current, delta, event.clientY - startY.current),
+    );
+
+    if (!captured.current && followStarts(kind.current, delta)) {
       captured.current = true;
-      dragged.current = true;
+      // A mouse is called a drag here, as it always was. A finger is called a
+      // tap or a drag when it lifts, in handlePointerEnd.
+      if (kind.current === "mouse") dragged.current = true;
       event.currentTarget.setPointerCapture(event.pointerId);
     }
 
@@ -91,6 +119,20 @@ export function MatchCard({
     if (startX.current === null) return;
 
     startX.current = null;
+
+    // The finger's verdict. A card that visibly followed it is a drag whatever
+    // the numbers say; otherwise the most it travelled and how long it took
+    // decide, so a wobbly tap never swallows the click that follows. A cancelled
+    // gesture is not a lift and has no click after it.
+    if (kind.current !== "mouse" && event.type === "pointerup") {
+      dragged.current =
+        captured.current ||
+        releasedAsDrag(
+          kind.current,
+          maxTravel.current,
+          event.timeStamp - startAt.current,
+        );
+    }
 
     if (captured.current) {
       try {
