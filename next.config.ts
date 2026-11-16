@@ -1,6 +1,30 @@
+import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
 
+/**
+ * The app version: the git commit this build was made from, seven characters.
+ * Vercel sets VERCEL_GIT_COMMIT_SHA; on a machine the commit is read from git.
+ * Anything that goes wrong is "unknown" and never fails the build. It is public by
+ * design (NEXT_PUBLIC_), appears in problem reports, and is the Sentry release.
+ */
+function appCommit(): string {
+  const fromVercel = process.env.VERCEL_GIT_COMMIT_SHA;
+  if (fromVercel) return fromVercel.slice(0, 7);
+
+  try {
+    return execSync("git rev-parse --short=7 HEAD", {
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return "unknown";
+  }
+}
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_APP_COMMIT: appCommit() },
+
   /**
    * content/terms.md and content/privacy.md are read with fs by
    * src/lib/content/pages.ts, and nothing imports them, so Next's dependency

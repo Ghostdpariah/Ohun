@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/app/settings/actions";
+import { ReportProblemRow } from "@/components/settings/report-problem-row";
 import { cachedMyRoles } from "@/lib/artists/applications";
 
 type Row = { label: string; value?: string; href?: string };
@@ -180,6 +181,8 @@ export default async function SettingsPage() {
       {ABOUT_ROWS.map((row) => (
         <SettingsRow key={row.label} {...row} />
       ))}
+      {/* Settings is for members only (the proxy), and so is the action behind this. */}
+      <ReportProblemRow />
 
       {/* Sign out clears the Supabase session cookie and returns to /signup. */}
       <form action={signOut}>
