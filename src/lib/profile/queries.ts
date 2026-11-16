@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { logServerError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
 
@@ -87,9 +88,7 @@ function logAndWrap(
 export async function getProfilePageData(): Promise<ProfilePageResult> {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) return { status: "no-profile" };
 

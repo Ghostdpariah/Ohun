@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { logServerError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { safeNext } from "@/lib/auth/finish-sign-in";
 
 export const metadata: Metadata = {
@@ -23,9 +24,7 @@ export default async function SignupPage({
 
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
 
     // signed_out=1 means we have already tried to clear the session once. If it
     // is still here, render the form instead of bouncing again — a failed

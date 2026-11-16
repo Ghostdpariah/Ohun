@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { logServerError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
 import type { TrackGenre } from "@/lib/tracks/constants";
@@ -165,9 +166,7 @@ export async function getFeedData(
 export async function getUploadPageData(): Promise<UploadPageResult> {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return {
@@ -182,10 +181,41 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
     };
   }
 
-  // Check artist status via the SECURITY DEFINER function.
-  const { data: isArtistRaw, error: artistError } = await supabase.rpc(
-    "is_artist",
-  );
+  // Five independent reads, asked together. They used to be asked one after the
+  // other (is_artist, then the artist row, then the tracks, then the counts),
+  // which made five round trips for a screen that needed one. A member who is NOT
+  // an artist never looks at the rest: those answers are simply not read, and a
+  // failure in them is only reported for somebody who is an artist, exactly as
+  // before.
+  //
+  // is_artist() is the SECURITY DEFINER function; the artist name and the tracks
+  // are ordinary reads (RLS lets an artist see their own removed tracks too:
+  // tracks_select_published, status = 'published' or artist_id = auth.uid()); and
+  // my_track_stats() and my_follower_count() are the only doors to track_plays and
+  // artist_follows, which have no client grants.
+  const [
+    isArtistResult,
+    artistResult,
+    tracksResult,
+    statsResult,
+    followerResult,
+  ] = await Promise.all([
+    supabase.rpc("is_artist"),
+    supabase
+      .from("artists")
+      .select(selectList("artists"))
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("tracks")
+      .select(selectList("tracks"))
+      .eq("artist_id", user.id)
+      .order("created_at", { ascending: false }),
+    supabase.rpc("my_track_stats"),
+    supabase.rpc("my_follower_count"),
+  ]);
+
+  const { data: isArtistRaw, error: artistError } = isArtistResult;
 
   if (artistError) {
     logServerError("upload:is_artist", artistError);
@@ -211,12 +241,7 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
     };
   }
 
-  // Fetch the artist name for display.
-  const { data: artistRow, error: artistReadError } = await supabase
-    .from("artists")
-    .select(selectList("artists"))
-    .eq("id", user.id)
-    .maybeSingle();
+  const { data: artistRow, error: artistReadError } = artistResult;
 
   if (artistReadError) {
     logServerError("upload:artists", artistReadError);
@@ -230,13 +255,7 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
   const artistName =
     (artistRow as { artist_name?: string } | null)?.artist_name ?? null;
 
-  // Fetch the artist's own tracks. RLS lets them see their own removed tracks
-  // too (tracks_select_published: status = 'published' or artist_id = auth.uid()).
-  const { data: trackRows, error: tracksError } = await supabase
-    .from("tracks")
-    .select(selectList("tracks"))
-    .eq("artist_id", user.id)
-    .order("created_at", { ascending: false });
+  const { data: trackRows, error: tracksError } = tracksResult;
 
   if (tracksError) {
     logServerError("upload:tracks", tracksError);
@@ -260,18 +279,9 @@ export async function getUploadPageData(): Promise<UploadPageResult> {
     saves: 0,
   }));
 
-  // Counts for the caller's own tracks, and their follower count. Both are
-  // SECURITY DEFINER functions: track_plays and artist_follows have no client
-  // grants, so these are the only doors.
-  //
-  // A failure here is not "zero". Rendering 0 plays over a broken function
-  // would look like a quiet week rather than a schema fault, so it surfaces
-  // like every other query failure on this page.
-  const [statsResult, followerResult] = await Promise.all([
-    supabase.rpc("my_track_stats"),
-    supabase.rpc("my_follower_count"),
-  ]);
-
+  // A failure in the counts is not "zero". Rendering 0 plays over a broken
+  // function would look like a quiet week rather than a schema fault, so it
+  // surfaces like every other query failure on this page.
   if (statsResult.error) {
     logServerError("upload:my_track_stats", statsResult.error);
     return {

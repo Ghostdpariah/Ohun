@@ -12,6 +12,7 @@ import {
   normaliseWhatsapp,
 } from "@/lib/matches/handles";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 
 /**
  * The one write behind /profile/handles.
@@ -59,9 +60,7 @@ export async function saveHandles(
 ): Promise<HandlesState> {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return {

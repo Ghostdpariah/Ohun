@@ -101,6 +101,8 @@ export function ReportCard({ row, photos, coverUrl, tab, photosFailed }: Props) 
             ) : coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- public cover URL
               <img
+                loading="lazy"
+                decoding="async"
                 src={coverUrl}
                 alt=""
                 className="size-12 shrink-0 rounded-[10px] bg-surface-2 object-cover"
@@ -205,6 +207,8 @@ export function ReportCard({ row, photos, coverUrl, tab, photosFailed }: Props) 
                   {photo.url ? (
                     // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={photo.url}
                       alt={`${row.label} photo ${photo.slot}`}
                       className="h-[116px] w-24 rounded-[10px] bg-surface-2 object-cover"

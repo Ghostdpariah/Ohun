@@ -140,7 +140,7 @@ function Face({
     >
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
-        <img src={url} alt="" className="size-full object-cover" />
+        <img loading="lazy" decoding="async" src={url} alt="" className="size-full object-cover" />
       ) : (
         <div className="flex size-full items-center justify-center bg-accent-fill text-3xl font-extrabold text-on-accent">
           {name.slice(0, 1).toUpperCase()}

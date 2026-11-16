@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { logServerError } from "@/lib/log";
 import type {
   PendingApplication,
@@ -83,11 +84,7 @@ export async function listManagers(): Promise<Result<TeamMember[]>> {
  * behind the admin gate, and a missing email costs a label, not a decision.
  */
 export async function getMyEmail(): Promise<string | null> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   return user?.email ?? null;
 }

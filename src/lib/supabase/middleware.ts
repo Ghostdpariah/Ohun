@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isSupabaseConfigured, supabaseEnv } from "@/lib/env";
+import { supabaseTimingOptions } from "@/lib/supabase/timing";
 
 export type SessionResult = {
   response: NextResponse;
@@ -28,6 +29,7 @@ export async function updateSession(
   const { url, anonKey } = supabaseEnv();
 
   const supabase = createServerClient(url, anonKey, {
+    ...supabaseTimingOptions(),
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -44,15 +46,28 @@ export async function updateSession(
     },
   });
 
-  // getUser() (not getSession()) validates the token with Supabase Auth.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() (not getSession()) verifies the session token's signature, on
+  // this machine, against the project's signing keys: no round trip to Supabase
+  // Auth on every request, where getUser() made one each time. It refreshes the
+  // session first if the token is about to expire, which is the only time this
+  // costs a network call, and it falls back to asking the server (as getUser()
+  // did) if the project still signs with a shared secret. src/lib/supabase/user.ts
+  // says what it does and does not catch.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+
+  const user =
+    claims && typeof claims.sub === "string"
+      ? {
+          id: claims.sub,
+          email: typeof claims.email === "string" ? claims.email : undefined,
+        }
+      : null;
 
   return {
     response,
     configured: true,
-    user: user ? { id: user.id, email: user.email } : null,
+    user,
     supabase,
   };
 }

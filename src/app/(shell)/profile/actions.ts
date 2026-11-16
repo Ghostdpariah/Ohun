@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { logDevError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
 import {
@@ -65,10 +66,7 @@ function failToProfile(code: ProfileErrorCode): never {
 }
 
 async function currentUserId(): Promise<string | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   return user?.id ?? null;
 }
 
@@ -86,9 +84,7 @@ export async function updateDisplayName(
   if (!parsed.ok) return { status: "error", message: parsed.error };
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return { status: "error", message: PROFILE_ERROR_MESSAGES.session_expired };
@@ -125,9 +121,7 @@ export async function addPinnedSong(
   if (!provenance.ok) return { status: "error", message: provenance.error };
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return { status: "error", message: PROFILE_ERROR_MESSAGES.session_expired };

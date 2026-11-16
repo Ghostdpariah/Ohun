@@ -74,6 +74,8 @@ export function NoPhotoState({
                   {slot.url ? (
                     // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={slot.url}
                       alt={`Your photo ${index + 1}, set to ${SLOT_VISIBILITY_LABELS[slot.visibility]}`}
                       className="size-full object-cover"

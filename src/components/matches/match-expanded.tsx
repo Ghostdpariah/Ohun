@@ -79,6 +79,7 @@ export function MatchExpanded({
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
           <img
+            decoding="async"
             src={url}
             alt={`Photo ${shown + 1} of ${count} of ${card.displayName}`}
             onError={() => onPhotoError(shown)}
@@ -117,6 +118,8 @@ export function MatchExpanded({
                   {thumb ? (
                     // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={thumb}
                       alt=""
                       onError={() => onPhotoError(index)}
@@ -248,6 +251,8 @@ function ArtistAvatar({ name, url }: { name: string; url: string | null }) {
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
     <img
+      loading="lazy"
+      decoding="async"
       src={url}
       alt=""
       className="size-10 shrink-0 rounded-full bg-surface-2 object-cover"

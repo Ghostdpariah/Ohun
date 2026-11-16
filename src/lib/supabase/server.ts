@@ -3,6 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseEnv } from "@/lib/env";
+import { supabaseTimingOptions } from "@/lib/supabase/timing";
 
 /**
  * Server client for Server Components, Server Actions and Route Handlers.
@@ -13,6 +14,7 @@ export async function createClient() {
   const { url, anonKey } = supabaseEnv();
 
   return createServerClient(url, anonKey, {
+    ...supabaseTimingOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { applicationsNotifyEmail } from "@/lib/env";
 import { sendEmail } from "@/lib/email/send";
 import { logServerError } from "@/lib/log";
@@ -73,9 +74,7 @@ export async function sendProblemReport(
 
     const supabase = await createClient();
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
 
     if (!user) return { ok: false };
 

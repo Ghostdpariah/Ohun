@@ -1065,13 +1065,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     })();
 
     // The caller's own id, so Now Playing can hide Follow on their own track
-    // rather than letting the database refuse it.
+    // rather than letting the database refuse it. getSession() reads the
+    // session from the browser's own storage: no round trip, where getUser()
+    // asked Supabase Auth on every shell mount. Safe here because the id only
+    // decides whether a button is drawn; the database refuses a self-follow
+    // whatever this says.
     void (async () => {
       const supabase = createClient();
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!cancelled) setUserId(user?.id ?? null);
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!cancelled) setUserId(session?.user?.id ?? null);
     })();
 
     return () => {

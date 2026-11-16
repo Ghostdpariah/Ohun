@@ -6,9 +6,13 @@ import { PageTrail } from "@/components/page-trail";
 import { ThemeProvider } from "@/components/theme-provider";
 import { themeInitScript } from "@/lib/theme";
 
+// No `weight` list: Plus Jakarta Sans is a variable font, so leaving it out
+// downloads ONE file that covers every weight, where four weights were four
+// files, each preloaded in front of the first paint. display: "swap" keeps text
+// visible while it loads, and next/font sizes the fallback to match so nothing
+// jumps when the real face arrives.
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "700", "800"],
   variable: "--font-plus-jakarta",
   display: "swap",
 });

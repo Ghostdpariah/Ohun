@@ -59,6 +59,29 @@ export async function proxy(request: NextRequest) {
     return redirectTo(request, response, "/signup", pathname);
   }
 
+  // ---------------------------------------------------------------------
+  // A PREFETCH IS NOT A VISIT. The bottom nav and every in-app link ask Next to
+  // prefetch their pages in the background, and each of those requests came
+  // through this file and paid for a profile read, so opening one screen cost
+  // four more database round trips for screens nobody had opened. A prefetch of
+  // one of these dynamic pages returns only the layout and the page's loading
+  // skeleton: no member data is rendered for it, so there is nothing for the
+  // gates below to protect. Signed-out is still refused above. When the member
+  // actually taps, that is a normal request and goes through every gate, which is
+  // where a suspension, a lapsed consent or a missing name sends them.
+  // ---------------------------------------------------------------------
+  //
+  // The route guards are not the data boundary (docs/SECURITY.md): every table
+  // and function refuses a non-member on its own, so a request that claims to be
+  // a prefetch gains a skeleton and nothing else. Two headers, because Next sends
+  // one for whole-route prefetches and the other for segment-by-segment ones.
+  if (
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.has("next-router-segment-prefetch")
+  ) {
+    return response;
+  }
+
   // Signed in but no profile row means the invite was never redeemed.
   // One primary-key lookup; the cookie-based shortcut is noted in the README.
   const { data: profile, error: profileError } = await supabase!

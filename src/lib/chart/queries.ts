@@ -9,15 +9,15 @@ import type { FeedTrack } from "@/lib/tracks/queries";
 /**
  * The chart screen's data (0031).
  *
- * Three reads, in this order, and the order is the point:
+ * Three reads in two steps, and the order of the steps is the point:
  *
- *   1. chart_week() says which week the chart is and whether a chart EXISTS yet.
- *      "Ready" is false until a deliberate play was logged before the current
- *      week began, which is the screen's "The first chart drops Monday". Nothing
- *      else is fetched while it is false.
- *   2. weekly_chart() returns the ranking: rank, track id, the rank the week
- *      before, and whether the track is new. No counts, no person.
- *   3. The tracks themselves, read through the ordinary tracks read, which is
+ *   1. chart_week() says which week the chart is and whether a chart EXISTS yet
+ *      ("ready" is false until a deliberate play was logged before the current
+ *      week began, which is the screen's "The first chart drops Monday"), and
+ *      weekly_chart() returns the ranking: rank, track id, the rank the week
+ *      before, and whether the track is new. No counts, no person. They do not
+ *      depend on each other, so they run together.
+ *   2. The tracks themselves, read through the ordinary tracks read, which is
  *      where the viewer's own hiding already lives (RLS: published only, and a
  *      blocked or suspended artist's tracks are not returned).
  *
@@ -84,7 +84,14 @@ type TrackRow = {
 export async function getChartData(): Promise<ChartResult> {
   const supabase = await createClient();
 
-  const weekResult = await supabase.rpc("chart_week");
+  // Independent, so asked together: chart_week() says whether a chart exists yet
+  // and weekly_chart() is the ranking. When there is no chart yet the ranking is
+  // simply not used, which costs nothing and saves a whole round trip every other
+  // time. The tracks below do depend on the ranking, and stay after it.
+  const [weekResult, chartResult] = await Promise.all([
+    supabase.rpc("chart_week"),
+    supabase.rpc("weekly_chart"),
+  ]);
 
   if (weekResult.error) {
     logServerError("chart:week", weekResult.error);
@@ -112,8 +119,6 @@ export async function getChartData(): Promise<ChartResult> {
   if (!weekRow.ready) {
     return { status: "ok", data: { week, ready: false, entries: [] } };
   }
-
-  const chartResult = await supabase.rpc("weekly_chart");
 
   if (chartResult.error) {
     logServerError("chart:weekly", chartResult.error);

@@ -203,6 +203,7 @@ export function MatchCard({
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
           <img
+            decoding="async"
             src={url}
             alt={`Photo ${photoIndex + 1} of ${count} of ${card.displayName}`}
             draggable={false}

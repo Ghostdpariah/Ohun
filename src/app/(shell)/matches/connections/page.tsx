@@ -93,6 +93,8 @@ export default async function ConnectionsPage() {
                   {connection.photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- signed, expiring URL
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={connection.photoUrl}
                       alt={`Photo of ${connection.displayName}`}
                       className="size-full object-cover"

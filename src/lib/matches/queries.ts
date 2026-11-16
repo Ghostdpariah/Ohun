@@ -4,6 +4,7 @@ import type { PlayerTrack } from "@/components/player/queue";
 import { logServerError } from "@/lib/log";
 import { signedAvatarUrl, signedAvatarUrls } from "@/lib/profile/photo";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { coverPublicUrl } from "@/lib/tracks/storage";
 import type {
   MatchCardData,
@@ -294,9 +295,7 @@ export async function getMyHandles(): Promise<
 > {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return { status: "ok", whatsapp: null, instagram: null };

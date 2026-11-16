@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { getTrackForPlayback } from "@/lib/tracks/queries";
 import { SIGNED_URL_SECONDS } from "@/lib/tracks/constants";
 import { logServerError } from "@/lib/log";
@@ -53,9 +54,7 @@ export async function GET(
   // --- 1. Authenticate ---
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     return NextResponse.json({ error: UNAVAILABLE_MESSAGE }, { status: 401 });

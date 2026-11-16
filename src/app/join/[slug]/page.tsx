@@ -10,6 +10,7 @@ import { clientIp, pseudonymise } from "@/lib/rate-limit";
 import { logServerError } from "@/lib/log";
 import { selectList } from "@/lib/schema-contract";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 import { getLinkStatus } from "@/lib/referrals/queries";
 import { REFERRAL_ERRORS, isReferralErrorKey } from "@/lib/referrals/messages";
 import {
@@ -86,9 +87,7 @@ export default async function JoinPage({
   const supabase = await createClient();
 
   // A member who opens a friend's link has nothing to do here.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (user) {
     const { data: profile, error: profileError } = await supabase

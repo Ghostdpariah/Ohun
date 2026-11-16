@@ -23,13 +23,25 @@ import { coverPublicUrl } from "@/lib/tracks/storage";
  * The photo arrives as a storage path from artist_photo_path() and is exchanged
  * here for a signed URL. The path never reaches a client component.
  */
+/** The shape of an artist id in the URL: anything else is not asked about. */
+const UUID_SHAPE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default async function ArtistPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await getArtistPageData(id);
+
+  // The page's data and the Share link's slug do not depend on each other, so
+  // they are asked together: the slug used to wait for the page, and the page
+  // waits for nothing but the longest of them. A junk id is not sent to the
+  // database at all.
+  const [result, shareResult] = await Promise.all([
+    getArtistPageData(id),
+    UUID_SHAPE.test(id) ? getArtistShareSlug(id) : Promise.resolve(null),
+  ]);
 
   if (result.status === "error") {
     return <DatabaseError table={result.table} error={result.error} />;
@@ -46,10 +58,9 @@ export default async function ArtistPage({
   // link is switched off. Both are ordinary answers, so a failed call is the
   // only thing treated as a fault — and even then the page renders without the
   // button rather than not at all: Share is one control on a page whose job is
-  // playing music.
-  const shareResult = await getArtistShareSlug(artistId);
+  // playing music. (It was asked above, alongside the page's own data.)
   const shareUrl =
-    shareResult.status === "ok" && shareResult.data
+    shareResult && shareResult.status === "ok" && shareResult.data
       ? joinUrl(shareResult.data)
       : null;
 
