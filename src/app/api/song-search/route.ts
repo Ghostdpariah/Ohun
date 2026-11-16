@@ -5,11 +5,10 @@ import { logServerError } from "@/lib/log";
 import { pseudonymise } from "@/lib/rate-limit";
 import {
   SEARCH_MIN_CHARS,
-  SONG_SEARCH_LIMIT,
-  SONG_SEARCH_WINDOW_SECONDS,
   type SongSearchResponse,
 } from "@/lib/profile/constants";
 import { normaliseSongTerm } from "@/lib/profile/itunes";
+import { songSearchAllowance } from "@/lib/profile/song-search-limit";
 import { searchSongsViaServer } from "@/lib/profile/song-search-server";
 
 /**
@@ -35,9 +34,22 @@ import { searchSongsViaServer } from "@/lib/profile/song-search-server";
  * from elsewhere.
  *
  * What it uses: the function is_member() (0001), the function check_rate_limit()
- * (0003, bucket song_search added in 0033). No table or column is read. Until
- * 0033 is applied the limiter raises 22023 and every call answers "error".
+ * (0003, bucket song_search added in 0033). No table or column is read.
+ *
+ * Until 0033 is applied the database limiter raises 22023. That must not take
+ * the fallback down with it, so songSearchAllowance() counts in this server's own
+ * memory when the database cannot answer (same ceiling, per instance), and the
+ * route says so in the log once a minute. A definite "over" from the database is
+ * always believed.
+ *
+ * Every non-success answer carries a fixed-vocabulary `reason` (see
+ * SongSearchResponse), which the browser puts on its Sentry event, so a failure
+ * on a phone says where it happened without anybody having to reproduce it.
  */
+
+// One log line a minute per instance when the limiter has to fall back, so a
+// missing migration is noticed without a line per search.
+let lastLimiterLog = 0;
 
 function reply(body: SongSearchResponse, status: number) {
   return NextResponse.json(body, {
@@ -78,26 +90,27 @@ export async function POST(request: NextRequest) {
 
     if (member.error) {
       logServerError("song-search:member", member.error);
-      return reply({ status: "error" }, 503);
+      return reply({ status: "error", reason: "member" }, 503);
     }
 
     if (member.data !== true) return reply({ status: "forbidden" }, 403);
 
     // Counted before the cache is looked at, so a member cannot use the cache
     // to hammer the database either.
-    const allowance = await supabase.rpc("check_rate_limit", {
-      p_bucket: SONG_SEARCH_LIMIT.bucket,
-      p_key_hash: pseudonymise(user.id),
-      p_limit: SONG_SEARCH_LIMIT.limit,
-      p_window_seconds: SONG_SEARCH_WINDOW_SECONDS,
-    });
+    const allowance = await songSearchAllowance(
+      (args) => supabase.rpc("check_rate_limit", args),
+      pseudonymise(user.id),
+    );
 
-    if (allowance.error) {
-      logServerError("song-search:limit", allowance.error);
-      return reply({ status: "error" }, 503);
+    if (allowance.via === "memory" && Date.now() - lastLimiterLog > 60_000) {
+      lastLimiterLog = Date.now();
+      logServerError("song-search:limit", {
+        message:
+          "database limiter unavailable (is migration 0033 applied?); counting in memory",
+      });
     }
 
-    if (allowance.data !== true) return reply({ status: "limited" }, 429);
+    if (!allowance.allowed) return reply({ status: "limited" }, 429);
 
     const result = await searchSongsViaServer(term);
 
@@ -105,14 +118,16 @@ export async function POST(request: NextRequest) {
       return reply({ status: "ok", hits: result.hits }, 200);
     }
 
-    if (result.status === "busy") return reply({ status: "busy" }, 503);
+    if (result.status === "busy") {
+      return reply({ status: "busy", reason: result.reason }, 503);
+    }
 
     logServerError("song-search:upstream", { message: result.reason });
-    return reply({ status: "error" }, 502);
+    return reply({ status: "error", reason: result.reason }, 502);
   } catch (error) {
     logServerError("song-search:route", {
       message: error instanceof Error ? error.message : "unknown",
     });
-    return reply({ status: "error" }, 500);
+    return reply({ status: "error", reason: "route" }, 500);
   }
 }

@@ -41,7 +41,7 @@ class UpstreamFailed extends Error {}
 let busyUntil = 0;
 
 async function askApple(term: string): Promise<SearchHit[]> {
-  if (Date.now() < busyUntil) throw new UpstreamBusy("backing off");
+  if (Date.now() < busyUntil) throw new UpstreamBusy("upstream_backing_off");
 
   let response: Response;
 
@@ -51,22 +51,22 @@ async function askApple(term: string): Promise<SearchHit[]> {
       headers: { accept: "application/json" },
     });
   } catch {
-    throw new UpstreamFailed("unreachable");
+    throw new UpstreamFailed("upstream_unreachable");
   }
 
   if (response.status === 403 || response.status === 429) {
     busyUntil = Date.now() + BUSY_PAUSE_MS;
-    throw new UpstreamBusy(`HTTP ${response.status}`);
+    throw new UpstreamBusy(`upstream_busy_${response.status}`);
   }
 
-  if (!response.ok) throw new UpstreamFailed(`HTTP ${response.status}`);
+  if (!response.ok) throw new UpstreamFailed(`upstream_http_${response.status}`);
 
   let payload: unknown;
 
   try {
     payload = await response.json();
   } catch {
-    throw new UpstreamFailed("not json");
+    throw new UpstreamFailed("upstream_parse");
   }
 
   return toSearchHits(payload);
@@ -80,7 +80,7 @@ const inFlight = new Map<string, Promise<SearchHit[]>>();
 
 export type ServerSearchResult =
   | { status: "ok"; hits: SearchHit[] }
-  | { status: "busy" }
+  | { status: "busy"; reason: string }
   | { status: "error"; reason: string };
 
 /** `term` must already be normalised (normaliseSongTerm). */
@@ -97,10 +97,12 @@ export async function searchSongsViaServer(
   try {
     return { status: "ok", hits: await pending };
   } catch (error) {
-    if (error instanceof UpstreamBusy) return { status: "busy" };
+    if (error instanceof UpstreamBusy) {
+      return { status: "busy", reason: error.message };
+    }
 
     // The reason is a fixed word or an HTTP status, never the term and never
-    // anything from the response body.
+    // anything from the response body (see SongSearchResponse).
     return {
       status: "error",
       reason: error instanceof UpstreamFailed ? error.message : "unexpected",

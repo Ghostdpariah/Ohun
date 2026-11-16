@@ -133,6 +133,14 @@ export type SongSearchResponse =
         | "unauthorized"
         | "forbidden"
         | "bad_request";
+      /**
+       * WHY, in a fixed vocabulary (member, route, upstream_unreachable,
+       * upstream_http_<status>, upstream_parse, upstream_busy, unexpected),
+       * so that a failure on somebody's phone can be told apart from the
+       * browser's Sentry event alone. Never the term, never an error message,
+       * never anything from Apple's body.
+       */
+      reason?: string;
     };
 
 /**

@@ -56,6 +56,8 @@ type Failure = {
   failureClass: FailureClass;
   httpStatus?: number;
   fallback?: FallbackOutcome;
+  /** What our own route answered, when the fallback was asked and did not succeed. */
+  server?: { status?: number; reason?: string };
   /** How long the request had been running: near zero means refused, not slow. */
   elapsedMs: number;
   online: boolean;
@@ -81,6 +83,14 @@ function reportFailure(failure: Failure): void {
       // Whether the server fallback rescued it: the number that says if the
       // fallback is worth having.
       ...(failure.fallback === undefined ? {} : { fallback: failure.fallback }),
+      // Where the fallback went wrong: the route's own HTTP status and its
+      // fixed-word reason (member, upstream_http_403, upstream_unreachable...).
+      ...(failure.server?.status === undefined
+        ? {}
+        : { server_status: String(failure.server.status) }),
+      ...(failure.server?.reason === undefined
+        ? {}
+        : { server_reason: failure.server.reason }),
     },
     extra: { elapsed_ms: failure.elapsedMs, online: failure.online },
     fingerprint: [
@@ -88,6 +98,7 @@ function reportFailure(failure: Failure): void {
       failure.failureClass,
       failure.httpStatus === undefined ? "" : String(failure.httpStatus),
       failure.fallback ?? "",
+      failure.server?.reason ?? "",
     ],
   });
 }
@@ -173,8 +184,15 @@ async function askApple(
 
 type ServerAnswer =
   | { kind: "ok"; hits: SearchHit[] }
-  | { kind: "busy" }
-  | { kind: "failed"; httpStatus?: number };
+  | { kind: "busy"; httpStatus?: number; reason?: string }
+  | { kind: "failed"; httpStatus?: number; reason?: string };
+
+/** A reason is a short fixed word from our own route; anything else is dropped. */
+function cleanReason(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-z0-9_]{1,40}$/.test(value)
+    ? value
+    : undefined;
+}
 
 /**
  * The fallback: the same search, asked of the app's own route, which asks Apple
@@ -201,21 +219,35 @@ async function askServer(
     try {
       body = await response.json();
     } catch {
-      return { kind: "failed", httpStatus: response.status };
+      // Not our JSON: a login page, a captive portal or a gateway error.
+      return { kind: "failed", httpStatus: response.status, reason: "not_json" };
     }
 
     const status = (body as { status?: unknown } | null)?.status;
+    const reason = cleanReason((body as { reason?: unknown } | null)?.reason);
 
     if (response.ok && status === "ok") {
       const hits = parseServerHits(body);
       if (hits) return { kind: "ok", hits };
+      return { kind: "failed", httpStatus: response.status, reason: "bad_shape" };
     }
 
-    if (status === "limited" || status === "busy") return { kind: "busy" };
+    if (status === "limited" || status === "busy") {
+      return {
+        kind: "busy",
+        httpStatus: response.status,
+        reason: reason ?? (status === "limited" ? "limited" : "busy"),
+      };
+    }
 
-    return { kind: "failed", httpStatus: response.status };
+    return {
+      kind: "failed",
+      httpStatus: response.status,
+      reason: reason ?? (typeof status === "string" ? cleanReason(status) : undefined),
+    };
   } catch {
-    return { kind: "failed" };
+    // fetch() itself rejected: the browser could not reach our own route.
+    return { kind: "failed", reason: "fetch_rejected" };
   } finally {
     run.done();
   }
@@ -294,11 +326,13 @@ export function SongSearch({
         failureClass: FailureClass,
         httpStatus?: number,
         fallback?: FallbackOutcome,
+        server?: Failure["server"],
       ) => {
         const next: Failure = {
           failureClass,
           httpStatus,
           fallback,
+          server,
           elapsedMs: Date.now() - startedAt,
           online: typeof navigator === "undefined" ? true : navigator.onLine,
         };
@@ -339,7 +373,10 @@ export function SongSearch({
         if (answer.kind === "busy") return goBusy();
 
         serverFirst.until = 0;
-        note("server", answer.httpStatus);
+        note("server", answer.httpStatus, undefined, {
+          status: answer.httpStatus,
+          reason: answer.reason,
+        });
         return fail();
       }
 
@@ -383,11 +420,17 @@ export function SongSearch({
         }
 
         if (answer.kind === "busy") {
-          note(failed.failureClass, failed.httpStatus, "busy");
+          note(failed.failureClass, failed.httpStatus, "busy", {
+            status: answer.httpStatus,
+            reason: answer.reason,
+          });
           return goBusy();
         }
 
-        note(failed.failureClass, failed.httpStatus, "failed");
+        note(failed.failureClass, failed.httpStatus, "failed", {
+          status: answer.httpStatus,
+          reason: answer.reason,
+        });
         fail();
       }
     }, SEARCH_DEBOUNCE_MS);
@@ -447,6 +490,8 @@ export function SongSearch({
           dev: {failure.failureClass}
           {failure.httpStatus === undefined ? "" : ` ${failure.httpStatus}`}
           {failure.fallback === undefined ? "" : ` → server ${failure.fallback}`}
+          {failure.server?.status === undefined ? "" : ` ${failure.server.status}`}
+          {failure.server?.reason === undefined ? "" : ` (${failure.server.reason})`}
           {` · ${failure.elapsedMs} ms · ${failure.online ? "online" : "offline"}`}
         </p>
       ) : null}
