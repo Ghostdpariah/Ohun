@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { Search } from "lucide-react";
+import { SearchLink } from "@/components/search/search-link";
 
 export function FeedHeader() {
   return (
@@ -14,13 +13,7 @@ export function FeedHeader() {
         </span>
       </div>
 
-      <Link
-        href="/search"
-        aria-label="Search"
-        className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
-      >
-        <Search aria-hidden="true" size={22} strokeWidth={2} />
-      </Link>
+      <SearchLink />
     </header>
   );
 }
