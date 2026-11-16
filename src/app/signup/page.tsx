@@ -12,7 +12,7 @@ import { getCurrentUser } from "@/lib/supabase/user";
 import { safeNext } from "@/lib/auth/finish-sign-in";
 
 export const metadata: Metadata = {
-  title: "Sign up — Ohun",
+  title: "Sign up",
 };
 
 export default async function SignupPage({

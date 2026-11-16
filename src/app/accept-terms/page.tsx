@@ -7,7 +7,7 @@ import { getProfilePageData } from "@/lib/profile/queries";
 import { safeNext } from "@/lib/auth/finish-sign-in";
 
 export const metadata: Metadata = {
-  title: "Our terms — Ohun",
+  title: "Our terms",
 };
 
 /**

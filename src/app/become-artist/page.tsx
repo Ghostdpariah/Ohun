@@ -8,7 +8,7 @@ import { getMyApplication, getMyRoles } from "@/lib/artists/applications";
 import { timeAgo } from "@/lib/time";
 
 export const metadata: Metadata = {
-  title: "Become an artist — Ohun",
+  title: "Become an artist",
 };
 
 /**

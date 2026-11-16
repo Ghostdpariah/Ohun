@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { signOut } from "@/app/settings/actions";
 
 export const metadata: Metadata = {
-  title: "Account suspended — Ohun",
+  title: "Account suspended",
 };
 
 /**

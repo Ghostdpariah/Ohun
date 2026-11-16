@@ -7,7 +7,7 @@ import { getMyMemberLink } from "@/lib/referrals/queries";
 import { joinUrl, joinUrlForDisplay, whatsAppShareUrl } from "@/lib/referrals/constants";
 
 export const metadata: Metadata = {
-  title: "Invite friends — Ohun",
+  title: "Invite friends",
 };
 
 const WHATSAPP_MESSAGE =

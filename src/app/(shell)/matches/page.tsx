@@ -20,7 +20,7 @@ import type { MatchDetail } from "@/lib/matches/types";
 import { getMyPhotos } from "@/lib/profile/photos";
 
 export const metadata: Metadata = {
-  title: "Matches — Ohun",
+  title: "Matches",
 };
 
 /**

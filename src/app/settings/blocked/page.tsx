@@ -8,7 +8,7 @@ import { getMyBlocks } from "@/lib/blocks/queries";
 import { timeAgo } from "@/lib/time";
 
 export const metadata: Metadata = {
-  title: "Blocked people — Ohun",
+  title: "Blocked people",
 };
 
 /**

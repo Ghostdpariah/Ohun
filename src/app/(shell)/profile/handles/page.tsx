@@ -10,7 +10,7 @@ import {
 import { getMyHandles } from "@/lib/matches/queries";
 
 export const metadata: Metadata = {
-  title: "How matches reach you — Ohun",
+  title: "How matches reach you",
 };
 
 /**

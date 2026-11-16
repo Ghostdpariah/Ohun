@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { NowPlaying } from "@/components/player/now-playing";
 
 export const metadata: Metadata = {
-  title: "Now playing · Ohun",
+  title: "Now playing",
 };
 
 /**

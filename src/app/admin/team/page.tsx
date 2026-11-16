@@ -7,7 +7,7 @@ import { getMyEmail, listManagers } from "@/lib/artists/admin";
 import { cachedIsAdmin } from "@/lib/referrals/queries";
 
 export const metadata: Metadata = {
-  title: "Team — Ohun",
+  title: "Team",
 };
 
 /**

@@ -23,7 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Invite links — Ohun",
+  title: "Invite links",
 };
 
 /**

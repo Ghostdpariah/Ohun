@@ -8,7 +8,7 @@ import { cachedIsManager } from "@/lib/referrals/queries";
 import { timeAgo } from "@/lib/time";
 
 export const metadata: Metadata = {
-  title: "Artist requests — Ohun",
+  title: "Artist requests",
 };
 
 /**

@@ -24,7 +24,7 @@ import { timeAgo } from "@/lib/time";
 import { coverPublicUrl } from "@/lib/tracks/storage";
 
 export const metadata: Metadata = {
-  title: "Reports — Ohun",
+  title: "Reports",
 };
 
 /**

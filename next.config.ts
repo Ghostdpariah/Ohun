@@ -51,6 +51,19 @@ const nextConfig = (phase: string): NextConfig => ({
   },
 
   /**
+   * The API is JSON and audio, not pages, so there is no <meta> to say noindex
+   * with: the header says it. (robots.txt also keeps crawlers off /api/.)
+   */
+  async headers() {
+    return [
+      {
+        source: "/api/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+    ];
+  },
+
+  /**
    * content/terms.md and content/privacy.md are read with fs by
    * src/lib/content/pages.ts, and nothing imports them, so Next's dependency
    * tracer has no way to know they exist.

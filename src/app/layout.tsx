@@ -3,6 +3,8 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppFrame } from "@/components/app-frame";
 import { PageTrail } from "@/components/page-trail";
+import { BRAND, DESCRIPTION } from "@/lib/brand";
+import { metadataBase } from "@/lib/site";
 import { ThemeProvider } from "@/components/theme-provider";
 import { themeInitScript } from "@/lib/theme";
 
@@ -17,15 +19,50 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+/**
+ * Site-wide metadata. Page titles are written WITHOUT the site name ("Terms"):
+ * the template adds " · Ohun", and the default is used where a page sets none.
+ *
+ * `robots` is noindex for EVERY page by default. Only the landing page, /terms
+ * and /privacy say otherwise, in their own metadata, so a new route is private
+ * until somebody decides it should not be. The Open Graph and Twitter pictures
+ * come from the opengraph-image and twitter-image files (src/app/*-image.tsx,
+ * src/app/join/[slug]/*-image.tsx); the icons from icon.svg, favicon.ico and
+ * apple-icon.png beside this file and the manifest.
+ */
 export const metadata: Metadata = {
-  title: "Ohun",
-  description: "A campus-only music and creative platform.",
+  metadataBase: metadataBase(),
+  title: { default: "Ohun", template: "%s \u00b7 Ohun" },
+  description: DESCRIPTION,
+  applicationName: "Ohun",
+  appleWebApp: { capable: true, title: "Ohun", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+  robots: { index: false, follow: false },
+  // No title here on purpose: the preview title is then each page's own (with the
+  // template), where a title set at this level would be inherited by every page
+  // and every shared link would be headed just "Ohun".
+  openGraph: {
+    type: "website",
+    siteName: "Ohun",
+    locale: "en_NG",
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    description: DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // The browser's own bar. The app can be set to Light or Dark in Settings, which
+  // a meta tag cannot follow, so this follows the device, like the default theme.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: BRAND.white },
+    { media: "(prefers-color-scheme: dark)", color: BRAND.navy },
+  ],
 };
 
 export default function RootLayout({

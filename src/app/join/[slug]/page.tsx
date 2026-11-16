@@ -21,7 +21,7 @@ import {
 } from "@/lib/referrals/constants";
 
 export const metadata: Metadata = {
-  title: "Join — Ohun",
+  title: "Join",
   /* A join link should not end up in a search index. */
   robots: { index: false, follow: false },
 };

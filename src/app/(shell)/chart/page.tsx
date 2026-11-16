@@ -13,7 +13,7 @@ import { getChartData, type ChartEntry } from "@/lib/chart/queries";
 import { coverPublicUrl } from "@/lib/tracks/storage";
 
 export const metadata: Metadata = {
-  title: "Chart — Ohun",
+  title: "Chart",
 };
 
 function toRowView(entry: ChartEntry): ChartRowView {

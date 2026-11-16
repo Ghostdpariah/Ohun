@@ -9,7 +9,7 @@ import { instagramUrl, whatsappUrl } from "@/lib/matches/handles";
 import { timeAgo } from "@/lib/time";
 
 export const metadata: Metadata = {
-  title: "Connections — Ohun",
+  title: "Connections",
 };
 
 /**

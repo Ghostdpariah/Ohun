@@ -105,6 +105,16 @@ Do the runbook's four "Gates" first; they are steps 5 to 8a above plus the lawye
 [ ] Step 9d-2 done; then Vercel, Deployment Protection, **Standard Protection**; put the lawyer's text in place and set the terms version at `/admin/links` (runbook step 11.7); the cofounder creates the first campaign link and shares it.
 **Done when:** a person you do not know opens that link on a phone, joins, and reaches the feed.
 
+[ ] **Link previews and install, checked once protection is off.** While Vercel's Deployment Protection is on, every validator below sees Vercel's login page and says nothing useful, so this can only be done after the step above. Use a real join link the cofounder made (open, not yet full) and a closed one.
+1. **Facebook Sharing Debugger**, https://developers.facebook.com/tools/debug/ (it also settles WhatsApp, which reads the same tags): paste `https://ohun.ng`. **Done when:** it shows the navy and gold picture, 1200 x 630, the title "Ohun" and no warnings under "Warnings That Should Be Fixed". Paste the open join link: the picture shows the link's label. Paste the closed link: it shows the plain site picture, with no label. Press **Scrape Again** after any change: Facebook and WhatsApp keep an old preview for days otherwise.
+2. **LinkedIn Post Inspector**, https://www.linkedin.com/post-inspector/ , same three links.
+3. **X**: the old Card Validator is retired. Start a new post, paste the link, check the large card appears, and do not post it.
+4. **A real chat.** Send the three links to yourself on WhatsApp (after step 1) and in a Telegram chat (`@WebpageBot` refreshes Telegram's copy).
+5. **The page itself**: `https://ohun.ng/robots.txt` lists the sitemap and blocks only /api/, /admin/ and /auth/; `https://ohun.ng/sitemap.xml` lists exactly three addresses; view-source of `/terms` and `/privacy` contains `index, follow`, and of `/signup` and a join link contains `noindex, nofollow`.
+6. **Add to Home Screen.** iPhone Safari: Share, Add to Home Screen: the icon is the gold "O" on navy and the name is "Ohun". Android Chrome: menu, Install app. It opens full screen with a navy splash. In desktop Chrome, DevTools, Application, Manifest: no errors, three icons.
+7. **Browser tab icon** on desktop Chrome, Safari and Firefox: the gold "O" on navy, not a blank page icon.
+
+
 ## Not on this list, on purpose
 
 Code work: orphaned-upload cleanup and a cap on unpublished uploads (ROADMAP.md, section 5), the Continue-button page for email scanners (docs/email-templates.md), rate limits on reports, blocks and problem reports (POST_BETA.md). None blocks the beta.
