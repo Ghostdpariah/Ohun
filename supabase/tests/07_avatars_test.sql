@@ -1,5 +1,11 @@
 -- pgTAP: M3c avatars and the public follower count.
 --
+-- TRIMMED after 0032 (2026-11-15). It used to test set_my_photo() and
+-- clear_my_photo() and profiles.photo_path too; 0032 dropped all three along with
+-- the legacy single-photo model, and the eleven assertions that exercised them
+-- (18 became 7) went with them. What is left is can_view_avatar() (0013, still
+-- there, no longer called by anything live) and artist_follower_count().
+--
 -- Paste this between "begin;" and nothing else — there is no rollback line:
 --
 --   begin;
@@ -26,7 +32,7 @@ create temp table _tap (n serial, line text);
 
 set search_path = public, extensions;
 
-select plan(18);
+select plan(7);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -229,104 +235,10 @@ grant execute on function public._probe(text, text) to anon, authenticated;
 grant execute on function public._probe_count(text, text) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 1. set_my_photo() refuses everything it should, as M
--- ---------------------------------------------------------------------------
-set local request.jwt.claims =
-  '{"sub":"7b7b2222-0000-0000-0000-000000000002","role":"authenticated"}';
-
-set local role authenticated;
-
--- Someone else's folder. The object exists and is a valid WebP, so only the
--- folder check can refuse this.
-select public._probe(
-  'photo_other_folder',
-  $sql$
-    select public.set_my_photo(
-      '7a7a1111-0000-0000-0000-000000000001/'
-        || 'aaaaaaaa-0000-0000-0000-000000000001.webp'
-    )
-  $sql$
-);
-
--- Own folder, right shape, no such object.
-select public._probe(
-  'photo_missing_object',
-  $sql$
-    select public.set_my_photo(
-      '7b7b2222-0000-0000-0000-000000000002/'
-        || 'bbbbbbbb-0000-0000-0000-0000000000ff.webp'
-    )
-  $sql$
-);
-
-select public._probe(
-  'photo_too_large',
-  $sql$
-    select public.set_my_photo(
-      '7b7b2222-0000-0000-0000-000000000002/'
-        || 'bbbbbbbb-0000-0000-0000-000000000002.webp'
-    )
-  $sql$
-);
-
-select public._probe(
-  'photo_wrong_type',
-  $sql$
-    select public.set_my_photo(
-      '7b7b2222-0000-0000-0000-000000000002/'
-        || 'bbbbbbbb-0000-0000-0000-000000000003.webp'
-    )
-  $sql$
-);
-
--- And accepts a good one.
-select public._probe(
-  'photo_own_good',
-  $sql$
-    select public.set_my_photo(
-      '7b7b2222-0000-0000-0000-000000000002/'
-        || 'bbbbbbbb-0000-0000-0000-000000000001.webp'
-    )
-  $sql$
-);
-
-reset role;
-
-select public._probe_count(
-  'photo_path_recorded',
-  $sql$
-    select 1
-      from public.profiles
-     where id = '7b7b2222-0000-0000-0000-000000000002'
-       and photo_path = '7b7b2222-0000-0000-0000-000000000002/'
-                        || 'bbbbbbbb-0000-0000-0000-000000000001.webp'
-  $sql$
-);
-
--- ---------------------------------------------------------------------------
--- 2. A session with no profile cannot set a photo
--- ---------------------------------------------------------------------------
-set local request.jwt.claims =
-  '{"sub":"7c7c3333-0000-0000-0000-000000000003","role":"authenticated"}';
-
-set local role authenticated;
-
-select public._probe(
-  'photo_not_a_member',
-  $sql$
-    select public.set_my_photo(
-      '7c7c3333-0000-0000-0000-000000000003/'
-        || 'cccccccc-0000-0000-0000-000000000001.webp'
-    )
-  $sql$
-);
-
--- ---------------------------------------------------------------------------
 -- 3. Visibility: an artist's photo is public to members, a member's is not
 --
--- The caller is M throughout — the previous section left the claims at X, and
--- X has no profile, so these cases would have been answered for a non-member
--- without saying so.
+-- The caller is M throughout, set explicitly here so nothing depends on what an
+-- earlier section left behind.
 -- ---------------------------------------------------------------------------
 set local request.jwt.claims =
   '{"sub":"7b7b2222-0000-0000-0000-000000000002","role":"authenticated"}';
@@ -401,23 +313,6 @@ select public._probe(
 );
 
 select public._probe(
-  'anon_set_photo',
-  $sql$
-    select public.set_my_photo(
-      '7b7b2222-0000-0000-0000-000000000002/'
-        || 'bbbbbbbb-0000-0000-0000-000000000001.webp'
-    )
-  $sql$
-);
-
-select public._probe(
-  'anon_clear_photo',
-  $sql$
-    select public.clear_my_photo()
-  $sql$
-);
-
-select public._probe(
   'anon_follower_count',
   $sql$
     select public.artist_follower_count('7a7a1111-0000-0000-0000-000000000001')
@@ -443,27 +338,9 @@ select public._probe_count(
   $sql$
 );
 
--- ---------------------------------------------------------------------------
--- 7. Clearing the photo
--- ---------------------------------------------------------------------------
-select public._probe(
-  'photo_cleared',
-  $sql$
-    select public.clear_my_photo()
-  $sql$
-);
-
+-- Back to the owner before the assertions write to the temp table: a session
+-- left as a client role dies there with 42501 (docs/SECURITY.md, lesson 3).
 reset role;
-
-select public._probe_count(
-  'photo_path_null',
-  $sql$
-    select 1
-      from public.profiles
-     where id = '7b7b2222-0000-0000-0000-000000000002'
-       and photo_path is null
-  $sql$
-);
 
 -- ---------------------------------------------------------------------------
 -- Assertions
@@ -476,55 +353,6 @@ select diag(
   || coalesce((select string_agg(case_name || '=' || coalesce(detail, '?'), '; '
                                  order by case_name)
                  from public._role_probe), 'none')
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_other_folder'),
-  'P0013',
-  'a photo path in another user''s folder is refused'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_missing_object'),
-  'P0014',
-  'a photo path with no storage object is refused'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_too_large'),
-  'P0015',
-  'an object over 1 MB is refused'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_wrong_type'),
-  'P0016',
-  'an object that is not image/webp is refused'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_own_good'),
-  'ok',
-  'a valid photo in the caller''s own folder is accepted'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_path_recorded'),
-  '1',
-  'set_my_photo records the path on the caller''s profile'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_not_a_member'),
-  'P0002',
-  'a session with no profile cannot set a photo'
 );
 
 insert into _tap (line)
@@ -564,20 +392,6 @@ select is(
 
 insert into _tap (line)
 select is(
-  (select outcome from public._role_probe where case_name = 'anon_set_photo'),
-  '42501',
-  'anon cannot call set_my_photo'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'anon_clear_photo'),
-  '42501',
-  'anon cannot call clear_my_photo'
-);
-
-insert into _tap (line)
-select is(
   (select outcome from public._role_probe where case_name = 'anon_follower_count'),
   '42501',
   'anon cannot call artist_follower_count'
@@ -588,20 +402,6 @@ select is(
   (select outcome from public._role_probe where case_name = 'follower_count'),
   '1',
   'artist_follower_count returns the number of followers'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_cleared'),
-  'ok',
-  'clear_my_photo succeeds for a member'
-);
-
-insert into _tap (line)
-select is(
-  (select outcome from public._role_probe where case_name = 'photo_path_null'),
-  '1',
-  'clear_my_photo nulls the recorded path'
 );
 
 insert into _tap (line)
