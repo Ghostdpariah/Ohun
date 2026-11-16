@@ -4,7 +4,7 @@ import { ApplicationRow } from "@/components/admin/application-row";
 import { DatabaseError } from "@/components/database-error";
 import { listPendingApplications } from "@/lib/artists/admin";
 import { isDecisionOutcome } from "@/lib/artists/constants";
-import { cachedIsManager } from "@/lib/referrals/queries";
+import { cachedMyRoles } from "@/lib/artists/applications";
 import { timeAgo } from "@/lib/time";
 
 export const metadata: Metadata = {
@@ -45,17 +45,17 @@ export default async function ArtistRequestsPage({
 
   // Awaited alone, before anything else: nothing here should be fetched for
   // somebody who may not be allowed to see any of it.
-  const manager = await cachedIsManager();
+  const roles = await cachedMyRoles();
 
-  if (manager.status === "error") {
+  if (roles.status === "error") {
     return (
       <AdminFrame title="Artist requests">
-        <DatabaseError table="is_manager" error={manager.error} />
+        <DatabaseError table="my_roles" error={roles.error} />
       </AdminFrame>
     );
   }
 
-  if (!manager.data) {
+  if (!roles.data.isManager) {
     return (
       <AdminFrame title="Artist requests">
         <AdminRefusal reason="manager_only" />

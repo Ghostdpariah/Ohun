@@ -137,8 +137,8 @@ export const REFERRAL_ERRORS = {
     body: "Make somebody else an admin first, then come back and remove this one.",
   },
   no_such_member: {
-    title: "Nobody here has that address",
-    body: "They need to have joined and signed in at least once. Check the spelling, or ask them which address they used.",
+    title: "No account with that address",
+    body: "They need to sign up first, then you can give them a role. Check the spelling, or ask them which address they used.",
   },
   invalid_name: {
     title: "Check the name",

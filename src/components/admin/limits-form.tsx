@@ -1,11 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import {
-  saveLimits,
-  saveTermsVersion,
-  type AdminState,
-} from "@/app/admin/links/actions";
+import { saveLimits, saveTermsVersion } from "@/app/admin/limits/actions";
+import type { AdminState } from "@/lib/referrals/admin-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

@@ -4,13 +4,8 @@ import { DatabaseError } from "@/components/database-error";
 import { AdminFrame, AdminRefusal } from "@/components/admin/admin-frame";
 import { LinkRow } from "@/components/admin/link-row";
 import { NewLinkForm } from "@/components/admin/new-link-form";
-import { LimitsForm, TermsVersionForm } from "@/components/admin/limits-form";
-import {
-  cachedIsAdmin,
-  cachedIsManager,
-  getLimits,
-  listLinks,
-} from "@/lib/referrals/queries";
+import { cachedMyRoles } from "@/lib/artists/applications";
+import { getLimits, listLinks } from "@/lib/referrals/queries";
 import {
   LINK_KIND_FILTERS,
   LINK_KIND_PLURALS,
@@ -59,33 +54,32 @@ export const metadata: Metadata = {
 export default async function AdminLinksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kind?: string; new?: string; limits?: string }>;
+  searchParams: Promise<{ kind?: string; new?: string }>;
 }) {
   const params = await searchParams;
   const kind = isLinkKind(params.kind) ? params.kind : null;
 
   /*
-    The two panels open through the URL rather than client state. It keeps the
-    "New link" button in the header where the design puts it — a disclosure
+    The new-link form opens through the URL rather than client state. It keeps
+    the "New link" button in the header where the design puts it — a disclosure
     rendered from a flex row cannot open underneath it — and it costs nothing:
-    both are server round trips on an admin screen, and the back button works.
+    it is a server round trip on an admin screen, and the back button works.
   */
   const newOpen = params.new === "1";
-  const limitsOpen = params.limits === "1";
 
   // Awaited alone, before anything else: nothing on this screen should be
   // fetched for somebody who may not be allowed to see any of it.
-  const manager = await cachedIsManager();
+  const roles = await cachedMyRoles();
 
-  if (manager.status === "error") {
+  if (roles.status === "error") {
     return (
       <AdminFrame title="Invite links">
-        <DatabaseError table="is_manager" error={manager.error} />
+        <DatabaseError table="my_roles" error={roles.error} />
       </AdminFrame>
     );
   }
 
-  if (!manager.data) {
+  if (!roles.data.isManager) {
     return (
       <AdminFrame title="Invite links">
         <AdminRefusal reason="manager_only" />
@@ -93,8 +87,7 @@ export default async function AdminLinksPage({
     );
   }
 
-  const [admin, limits, links] = await Promise.all([
-    cachedIsAdmin(),
+  const [limits, links] = await Promise.all([
     getLimits(),
     listLinks(kind ?? undefined),
   ]);
@@ -112,30 +105,27 @@ export default async function AdminLinksPage({
   }
 
   /*
-    These two degrade instead of failing, and for different reasons.
+    A failed get_limits() degrades instead of failing: it loses the ceilings panel
+    and the new-link prefill. Everything else on the screen — the list, the
+    switches, the caps — is unaffected, so taking the page down over it would be a
+    worse answer than saying the panel is unavailable.
 
-    A failed is_admin() hides the admin controls. That is the same direction
-    the settings row errs in: hiding a door is better than showing one that
-    refuses to open, and update_limits() and set_terms_version() refuse anyway.
-
-    A failed get_limits() loses the ceilings panel and the new-link prefill.
-    Everything else on the screen — the list, the switches, the caps — is
-    unaffected, so taking the page down over it would be a worse answer than
-    saying the panel is unavailable.
+    The limits themselves are EDITED on /admin/limits, which only an admin is
+    shown; this page has no control that would refuse a manager, and an admin gets
+    a link there.
   */
-  const isAdmin = admin.status === "ok" && admin.data;
+  const isAdmin = roles.data.isAdmin;
   const ceilings = limits.status === "ok" ? limits.data : null;
 
   const base = kind ? `/admin/links?kind=${kind}` : "/admin/links";
-  const open = (key: "new" | "limits") =>
-    `${base}${kind ? "&" : "?"}${key}=1`;
+  const newHref = `${base}${kind ? "&" : "?"}new=1`;
 
   return (
     <AdminFrame
       title="Invite links"
       action={
         <Link
-          href={newOpen ? base : open("new")}
+          href={newOpen ? base : newHref}
           className="flex h-11 shrink-0 items-center rounded-full bg-accent-fill px-4 text-sm font-extrabold text-on-accent"
         >
           {newOpen ? "Close" : "New link"}
@@ -148,21 +138,7 @@ export default async function AdminLinksPage({
         />
       ) : null}
 
-      <Ceilings
-        ceilings={ceilings}
-        isAdmin={isAdmin}
-        limitsOpen={limitsOpen}
-        editHref={open("limits")}
-        closeHref={base}
-      />
-
-      {limitsOpen && isAdmin && ceilings ? (
-        <div className="mt-3 rounded-[20px] bg-surface-1 p-4">
-          <h2 className="text-lg font-extrabold">Campus limits</h2>
-          <LimitsForm limits={ceilings} />
-          <TermsVersionForm current={ceilings.terms_version} />
-        </div>
-      ) : null}
+      <Ceilings ceilings={ceilings} isAdmin={isAdmin} />
 
       <nav
         aria-label="Filter by kind"
@@ -249,15 +225,9 @@ function formatChanged(value: string | null): string | null {
 function Ceilings({
   ceilings,
   isAdmin,
-  limitsOpen,
-  editHref,
-  closeHref,
 }: {
   ceilings: AppLimits | null;
   isAdmin: boolean;
-  limitsOpen: boolean;
-  editHref: string;
-  closeHref: string;
 }) {
   if (!ceilings) {
     return (
@@ -303,19 +273,16 @@ function Ceilings({
         />
       </dl>
 
+      {/* Only an admin is offered the way to change them. A manager is shown the
+          figures as facts and no control, because none would work for them. */}
       {isAdmin ? (
         <Link
-          href={limitsOpen ? closeHref : editHref}
+          href="/admin/limits"
           className="mt-3 inline-block text-[13px] font-bold text-accent-text underline"
         >
-          {limitsOpen ? "Close" : "Edit limits"}
+          Edit limits and sign-ups
         </Link>
-      ) : (
-        <p className="mt-3 text-xs leading-[1.45] text-muted">
-          Changing these is admin-only. You can create campaign links, switch
-          any link off and change its places.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

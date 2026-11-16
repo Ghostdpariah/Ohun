@@ -43,7 +43,7 @@ Each of these changes a step below. Decide, write the answer down, then start. N
 6. **A contact mailbox.** Used as `APPLICATIONS_NOTIFY_EMAIL`, as the address the artist emails reply to, and on the privacy page, which today says a contact address has not been set up.
 7. **Who the first admin is** (the email address they sign in with) and **who the first manager is** (the cofounder's).
 8. **How many sign-in emails an hour** Supabase may send (step 7). The default with a custom sender is low.
-9. **The campus limits at launch.** The defaults are 600 members and 150 joins a day; they are changed at `/admin/links`.
+9. **The campus limits at launch.** The defaults are 600 members and 150 joins a day; they are changed at `/admin/limits` (Settings, Admin, Limits and sign-ups; admin only).
 10. **Backups.** Whether to pay for point-in-time recovery on top of the daily backups Pro includes.
 
 ## 1. Before anything: accounts and safety
@@ -220,8 +220,8 @@ update public.invites
 ```
 
 5. Sign out and in again. **Settings** now shows the admin rows. At `/admin/team` add the first manager by their email (they must have joined first).
-6. At `/admin/links` set the campus limits decided in "Decide first", item 9, and create the first campaign link.
-7. Admin-only: at `/admin/links`, **set the terms version** only when the lawyer's text is in place (gate 2).
+6. At `/admin/limits` set the campus limits decided in "Decide first", item 9, then at `/admin/links` create the first campaign link.
+7. Admin-only: at `/admin/limits`, **set the terms version** only when the lawyer's text is in place (gate 2).
 
 ## 12. Post-deploy checks
 

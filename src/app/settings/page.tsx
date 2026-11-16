@@ -7,13 +7,6 @@ import { cachedMyRoles } from "@/lib/artists/applications";
 
 type Row = { label: string; value?: string; href?: string };
 
-/** Every manager sees both. Team is admin-only and is added beside them. */
-const MANAGER_ROWS: Row[] = [
-  { label: "Manage invite links", href: "/admin/links" },
-  { label: "Artist requests", href: "/admin/artist-requests" },
-  { label: "Reports", href: "/admin/reports" },
-];
-
 // Both were inert placeholders until /terms and /privacy existed.
 const ABOUT_ROWS: Row[] = [
   { label: "Terms", href: "/terms" },
@@ -76,7 +69,6 @@ export default async function SettingsPage() {
   const known = roles.status === "ok";
   const isArtist = known && roles.data.isArtist;
   const isManager = known && roles.data.isManager;
-  const isAdmin = known && roles.data.isAdmin;
   const applicationStatus = known ? roles.data.applicationStatus : null;
 
   /*
@@ -147,21 +139,20 @@ export default async function SettingsPage() {
       ) : null}
 
       {/*
-        "Manage invite links" lives here now rather than under "Your link".
-        One manager row belonged beside your own link; three do not, and two of
-        them have nothing to do with links.
+        ONE row, for managers and admins. It opens the hub at /admin, which
+        decides what each of them is shown: a manager gets reports, artist
+        requests and invite links; an admin gets those and Team, Limits and
+        sign-ups, and Reversals. This row used to be four, which put the role
+        split in Settings and made every new admin screen a Settings change.
 
-        is_manager() is true for an admin as well (0018), so an admin sees
-        these AND Team. That is the intended reading: an admin is a manager
-        with more, not a different kind of person.
+        is_manager() is true for an admin as well (0018), so isManager is "a
+        manager or an admin". It is navigation: the hub's layout turns anybody
+        else away with a 404, and every function behind it enforces its own role.
       */}
       {isManager ? (
         <>
           <h2 className="mb-1 mt-7 text-lg font-extrabold">Managing</h2>
-          {MANAGER_ROWS.map((row) => (
-            <SettingsRow key={row.label} {...row} />
-          ))}
-          {isAdmin ? <SettingsRow label="Team" href="/admin/team" /> : null}
+          <SettingsRow label="Admin" href="/admin" />
         </>
       ) : null}
 

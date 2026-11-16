@@ -41,6 +41,22 @@ const ACCEPT_TERMS = "/accept-terms";
 /** What a suspended member sees, and the only screen they can reach. */
 const SUSPENDED = "/suspended";
 
+/**
+ * /admin is not advertised. Anybody who has no business there (signed out, no
+ * profile, suspended) gets the ordinary 404 for it, from here, instead of a
+ * redirect that would say "this address exists, sign in" or "you are suspended".
+ * A signed-in member who is simply not a manager gets the same 404 from the admin
+ * layout (src/app/admin/layout.tsx), which is the one place that knows roles: the
+ * role is never read from the profile here, because is_manager is a column that
+ * is deliberately never granted (docs/SECURITY.md).
+ */
+function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
+/** A path that is no page, so rewriting to it renders the app's own 404. */
+const NOT_FOUND_PATH = "/admin-not-found";
+
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
@@ -63,6 +79,10 @@ export async function proxy(request: NextRequest) {
   if (isPublic(pathname)) return response;
 
   if (!user) {
+    if (isAdminPath(pathname)) {
+      return rewriteTo(request, response, NOT_FOUND_PATH);
+    }
+
     return redirectTo(request, response, "/signup", pathname);
   }
 
@@ -109,6 +129,10 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!profile) {
+    if (isAdminPath(pathname)) {
+      return rewriteTo(request, response, NOT_FOUND_PATH);
+    }
+
     return redirectTo(request, response, "/signup", pathname, "invite_required");
   }
 
@@ -134,9 +158,14 @@ export async function proxy(request: NextRequest) {
   // until an admin lifts it, and when they do the feed is the right place.
   // ---------------------------------------------------------------------
   if (profile.suspended_at) {
-    return pathname === SUSPENDED
-      ? response
-      : redirectTo(request, response, SUSPENDED, pathname, undefined, false);
+    if (pathname === SUSPENDED) return response;
+
+    // /admin says nothing about being suspended: it is just not there.
+    if (isAdminPath(pathname)) {
+      return rewriteTo(request, response, NOT_FOUND_PATH);
+    }
+
+    return redirectTo(request, response, SUSPENDED, pathname, undefined, false);
   }
 
   if (pathname === SUSPENDED) {

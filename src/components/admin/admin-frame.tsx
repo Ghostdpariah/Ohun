@@ -3,8 +3,9 @@ import { ChevronLeft } from "lucide-react";
 import { REFERRAL_ERRORS } from "@/lib/referrals/messages";
 
 /**
- * The shell every /admin screen sits in: a centred column, a back button to
- * Settings, a title, and an optional control on the right.
+ * The shell every /admin screen sits in: a centred column, a back button, a
+ * title, and an optional control on the right. Back goes to the hub (/admin);
+ * the hub itself passes `backHref="/settings"`, where its row lives.
  *
  * Extracted from /admin/links when the second and third of these screens
  * landed. Three copies of one header is three places for a back button to
@@ -16,17 +17,19 @@ import { REFERRAL_ERRORS } from "@/lib/referrals/messages";
 export function AdminFrame({
   title,
   action,
+  backHref = "/admin",
   children,
 }: {
   title: string;
   action?: React.ReactNode;
+  backHref?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
       <header className="flex h-[72px] items-center gap-3 pt-3">
         <Link
-          href="/settings"
+          href={backHref}
           aria-label="Back"
           className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-text transition-colors hover:bg-surface-3"
         >
@@ -70,11 +73,13 @@ export function AdminRefusal({
       </h2>
       <p className="mt-2.5 text-[15px] leading-[1.5] text-muted">{copy.body}</p>
 
+      {/* Everybody who can see this screen is a manager or an admin (the layout
+          sees to that), so the way out is the hub, not the member's profile. */}
       <Link
-        href="/profile"
+        href="/admin"
         className="mt-5 inline-flex h-[var(--h-button)] items-center justify-center rounded-full bg-surface-2 px-5 text-sm font-bold text-text transition-colors hover:bg-surface-3"
       >
-        Back to your taste
+        Back to Admin
       </Link>
     </div>
   );

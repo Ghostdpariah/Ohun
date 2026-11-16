@@ -4,7 +4,7 @@ import { AdminFrame, AdminRefusal } from "@/components/admin/admin-frame";
 import { DatabaseError } from "@/components/database-error";
 import { TeamRow } from "@/components/admin/team-row";
 import { getMyEmail, listManagers } from "@/lib/artists/admin";
-import { cachedIsAdmin } from "@/lib/referrals/queries";
+import { cachedMyRoles } from "@/lib/artists/applications";
 
 export const metadata: Metadata = {
   title: "Team",
@@ -36,17 +36,17 @@ export const metadata: Metadata = {
 export default async function TeamPage() {
   // Awaited alone: nothing on this screen should be fetched for somebody who
   // may not be allowed to see any of it — least of all a list of addresses.
-  const admin = await cachedIsAdmin();
+  const roles = await cachedMyRoles();
 
-  if (admin.status === "error") {
+  if (roles.status === "error") {
     return (
       <AdminFrame title="Team">
-        <DatabaseError table="is_admin" error={admin.error} />
+        <DatabaseError table="my_roles" error={roles.error} />
       </AdminFrame>
     );
   }
 
-  if (!admin.data) {
+  if (!roles.data.isAdmin) {
     return (
       <AdminFrame title="Team">
         <AdminRefusal reason="admin_only" />

@@ -102,7 +102,7 @@ Do the runbook's four "Gates" first; they are steps 5 to 8a above plus the lawye
 
 ## 11. Go live
 
-[ ] Step 9d-2 done; then Vercel, Deployment Protection, **Standard Protection**; put the lawyer's text in place and set the terms version at `/admin/links` (runbook step 11.7); the cofounder creates the first campaign link and shares it.
+[ ] Step 9d-2 done; then Vercel, Deployment Protection, **Standard Protection**; put the lawyer's text in place and set the terms version at `/admin/limits` (Settings, Admin, Limits and sign-ups; runbook step 11.7); the cofounder creates the first campaign link and shares it.
 **Done when:** a person you do not know opens that link on a phone, joins, and reaches the feed.
 
 [ ] **Link previews and install, checked once protection is off.** While Vercel's Deployment Protection is on, every validator below sees Vercel's login page and says nothing useful, so this can only be done after the step above. Use a real join link the cofounder made (open, not yet full) and a closed one.
