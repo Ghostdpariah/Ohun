@@ -149,5 +149,10 @@ EVENTS
 RETENTION
 11. A manual 12-month delete in docs/queries/delete-old-rows.sql, for track_plays, ambient_taps and app_events. Not scheduled.
 
+THE APP SIDE, 2026-11-15
+12. active_day is reported by the signed-in shell once per Lagos day, when the page is visible, and again when the Lagos date has changed since the last report and the page becomes visible. matches_opened is reported by /matches. handle_tapped is reported by the links to a matched person's WhatsApp or Instagram on the mutual screen and on Connections, carrying the platform only. The invite share to WhatsApp is not a handle tap. None of it ever blocks, redirects or shows anything.
+13. /chart has three states and two different sentences: "The first chart drops Monday" when chart_week().ready is false, and "No chart this week" when it is true and weekly_chart() returns nothing for this member. Neither blames the member. There are no tabs, because a single tab is not a tab; the week is printed under the title.
+14. Every chart row has the track ⋯, like the other places a track is listened to. The leader card is taller than the design's to give it room.
+
 ## Infrastructure and money
 Dev Supabase project is separate from production. Production needs Supabase Pro (free tier has 5 GB egress and pauses), Vercel Pro (Hobby is non-commercial), Resend (free is 100 emails/day; Pro for the launch month). Domain ohun.ng is registered at Whogohost with DNS on Cloudflare.
