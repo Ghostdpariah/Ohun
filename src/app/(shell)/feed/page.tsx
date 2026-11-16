@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { Upload } from "lucide-react";
+import { ArtistCtaButton } from "@/components/artists/artist-cta";
 import { FeedHeader } from "@/components/feed/feed-header";
 import { FeedHero } from "@/components/feed/feed-hero";
 import { FeedTrackRow } from "@/components/feed/feed-track-row";
@@ -7,6 +6,8 @@ import { QueueSource } from "@/components/player/queue-source";
 import { GenreChips } from "@/components/feed/genre-chips";
 import { SaveErrorBanner } from "@/components/feed/save-error-banner";
 import { DatabaseError } from "@/components/database-error";
+import { cachedMyRoles } from "@/lib/artists/applications";
+import { UPLOAD_CTA, artistCta } from "@/lib/artists/cta";
 import { getFeedData, type FeedTrack } from "@/lib/tracks/queries";
 import { coverPublicUrl } from "@/lib/tracks/storage";
 import { isTrackGenre } from "@/lib/tracks/constants";
@@ -66,7 +67,11 @@ export default async function FeedPage({
   // genre: a typo should not look like a genre nobody has uploaded to.
   const genre = isTrackGenre(genreParam) ? genreParam : null;
 
-  const result = await getFeedData(genre);
+  // The feed and the member's role are independent, so they are asked together.
+  const [result, roles] = await Promise.all([
+    getFeedData(genre),
+    cachedMyRoles(),
+  ]);
 
   if (result.status === "error") {
     return <DatabaseError table={result.table} error={result.error} />;
@@ -104,22 +109,19 @@ export default async function FeedPage({
 
       {/*
         Visible to everyone, artist or not, and deliberately so: this is how
-        somebody finds out they can become one. /upload sends a non-artist to
-        /become-artist rather than turning them away, which is what makes
-        showing the button to them honest — before that screen existed it was
-        a dead end, and for a while after it existed it was a dead end that
-        told people to go and find an admin.
+        somebody finds out they can become one. It says what is true for THEM
+        (src/lib/artists/cta.ts): an artist is offered the upload screen, anybody
+        else is invited to apply, and somebody whose application is open is told
+        it is being looked at. All three keep this place and this style.
 
-        Hiding it for non-artists would hide the path along with the button.
+        If the role cannot be read, the old button stands: "Upload a track" goes
+        to /upload, which sends a non-artist on to /become-artist, so a failed
+        read never shows somebody the wrong thing, only the old thing.
       */}
       <div className="px-5 pb-1 pt-2">
-        <Link
-          href="/upload"
-          className="flex h-[var(--h-button)] w-full items-center justify-center gap-2 rounded-button bg-surface-2 text-sm font-bold text-text transition-colors hover:bg-surface-3"
-        >
-          <Upload aria-hidden="true" size={18} strokeWidth={2} />
-          Upload a track
-        </Link>
+        <ArtistCtaButton
+          cta={roles.status === "ok" ? artistCta(roles.data) : UPLOAD_CTA}
+        />
       </div>
 
       {heroView ? <FeedHero track={heroView} /> : null}

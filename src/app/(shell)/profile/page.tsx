@@ -6,6 +6,7 @@ import {
   SlidersHorizontal,
   UserPlus,
 } from "lucide-react";
+import { ArtistCtaRow } from "@/components/artists/artist-cta";
 import { DatabaseError } from "@/components/database-error";
 import { IdentityCard } from "@/components/profile/identity-card";
 import { NameStep } from "@/components/profile/name-step";
@@ -15,6 +16,8 @@ import { PinnedSongs } from "@/components/profile/pinned-songs";
 import { PrivacyNote } from "@/components/profile/privacy-note";
 import { TasteChips } from "@/components/profile/taste-chips";
 import { TasteStep } from "@/components/profile/taste-step";
+import { cachedMyRoles } from "@/lib/artists/applications";
+import { artistCta } from "@/lib/artists/cta";
 import { MAX_PINNED_SONGS } from "@/lib/profile/constants";
 import {
   PROFILE_ERROR_MESSAGES,
@@ -30,10 +33,11 @@ export default async function ProfilePage({
 }: {
   searchParams: Promise<{ error?: string; step?: string; saved?: string }>;
 }) {
-  const [{ error, step, saved }, result, photos] = await Promise.all([
+  const [{ error, step, saved }, result, photos, roles] = await Promise.all([
     searchParams,
     getProfilePageData(),
     getMyPhotos(),
+    cachedMyRoles(),
   ]);
 
   // A failed lookup is not a missing profile: show the fault rather than
@@ -208,6 +212,16 @@ export default async function ProfilePage({
             </span>
             <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />
           </Link>
+
+          {/*
+            The way to make music, in the one form that is true for this member
+            (src/lib/artists/cta.ts), because this is the second place people
+            look for it. When the role cannot be read the row is left out: there
+            was no row here before, and a wrong one is worse than none.
+          */}
+          {roles.status === "ok" ? (
+            <ArtistCtaRow cta={artistCta(roles.data)} className="mt-3" />
+          ) : null}
 
           <PhotoGrid grid={grid} userId={userId} isArtist={isArtist} />
 
