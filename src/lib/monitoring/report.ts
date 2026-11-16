@@ -8,8 +8,9 @@ import { browserFamily, osFamily } from "@/lib/monitoring/browser";
  * is reported by the SDK on its own; this is for the ones we swallowed on
  * purpose and still need to understand.
  *
- * Off unless NEXT_PUBLIC_SENTRY_DSN is set, exactly like the rest of the
- * monitoring: Next inlines that variable at build time, so with it unset the
+ * Off unless NEXT_PUBLIC_SENTRY_DSN is set and this is not `next dev` without
+ * SENTRY_DEV=1, exactly like the rest of the monitoring (the flag is worked out in
+ * next.config.ts): Next inlines it at build time, so with it unset the
  * block below is removed and nothing is downloaded. With it set the SDK is
  * loaded on the first failure, which is never on the way to a first paint.
  *
@@ -39,7 +40,7 @@ export function reportClientFailure(report: {
   /** Which events count as the same problem. */
   fingerprint: string[];
 }): void {
-  if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+  if (process.env.NEXT_PUBLIC_SENTRY_ON) {
     if (sent >= MAX_PER_PAGE_VIEW) return;
     sent += 1;
 

@@ -8,7 +8,8 @@ import { useEffect } from "react";
  * cannot lean on the app's stylesheet. It says one honest thing and offers the
  * one useful action.
  *
- * The error goes to Sentry only when NEXT_PUBLIC_SENTRY_DSN is set; otherwise it
+ * The error goes to Sentry only when NEXT_PUBLIC_SENTRY_DSN is set and this is not
+ * `next dev` without SENTRY_DEV=1 (next.config.ts); otherwise it
  * goes nowhere, as it always did. The report is scrubbed like every other
  * (src/lib/monitoring/scrub.ts).
  */
@@ -18,7 +19,7 @@ export default function GlobalError({
   error: Error & { digest?: string };
 }) {
   useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+    if (!process.env.NEXT_PUBLIC_SENTRY_ON) return;
 
     void import("@sentry/nextjs").then((Sentry) => {
       Sentry.captureException(error);

@@ -18,7 +18,7 @@ What it does not do yet: **readable stack traces.** The code that reaches Sentry
 
 | Where | Name | Value |
 |---|---|---|
-| `.env.local` (your machine) | `NEXT_PUBLIC_SENTRY_DSN` | the DSN. Restart `npm run dev` after adding it |
+| `.env.local` (your machine) | `NEXT_PUBLIC_SENTRY_DSN` | the DSN. Restart `npm run dev` after adding it. **Sentry stays OFF under `npm run dev` even with the DSN set**, so local errors do not fill the real issue list; add `SENTRY_DEV=1` to `.env.local` (or run `SENTRY_DEV=1 npm run dev`) only when you want to try it locally. A production build (`npm run build`, Vercel, and a local `next start`) is on whenever the DSN is set |
 | Vercel, **Preview** | `NEXT_PUBLIC_SENTRY_DSN` | the same DSN (or a second project's, if you want previews kept apart) |
 | Vercel, **Production** | `NEXT_PUBLIC_SENTRY_DSN` | the same DSN |
 
@@ -53,6 +53,7 @@ An uncaught error reaches Sentry by itself. A few failures are caught and shown 
 | `failure_class` | `timeout` (our 8 s abort), `network` (the browser got no readable response), `http` (a status came back; see `http_status`), `parse` (a 2xx whose body was not JSON), `unexpected` (a bug in the file) |
 | `http_status` | only for `http`; 403 and 429 are the "search is busy" case |
 | `browser`, `os` | a family name only ("Safari", "Opera Mini", "Instagram in-app"; "iOS", "Android"). No version, no device. They are tags because the scrub removes the User-Agent header |
+| `fallback` | only on a `network` or `timeout` failure: whether the server fallback rescued the search: `ok`, `busy` (the app's own allowance or Apple's), `failed`, or `aborted` (the person kept typing). Read `network` + `ok` against `network` + `failed` to see whether the fallback is worth having. `failure_class=server` is the app's own route failing when it was asked first |
 | `elapsed_ms` (extra) | how long the request ran. Near zero means the browser refused it; a few seconds means a connection that went nowhere; about 8000 is the timeout |
 | `online` (extra) | `navigator.onLine` |
 

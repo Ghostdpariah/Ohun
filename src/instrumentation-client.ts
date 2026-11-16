@@ -1,5 +1,6 @@
 /**
- * Error monitoring in the browser, and ONLY when NEXT_PUBLIC_SENTRY_DSN is set.
+ * Error monitoring in the browser, and ONLY when NEXT_PUBLIC_SENTRY_DSN is set and
+ * this is not `next dev` (SENTRY_DEV=1 turns it on there; see next.config.ts).
  *
  * Next inlines that variable at build time, so with it unset this whole branch,
  * dynamic imports included, is removed from the bundle: no Sentry code is
@@ -13,7 +14,9 @@
  */
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
-if (dsn) {
+// NEXT_PUBLIC_SENTRY_ON is set in next.config.ts: the DSN, except under `next dev`
+// unless SENTRY_DEV=1. Empty, this whole branch is removed from the bundle.
+if (process.env.NEXT_PUBLIC_SENTRY_ON && dsn) {
   const start = () => {
     void Promise.all([
       import("@sentry/nextjs"),

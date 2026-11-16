@@ -80,8 +80,60 @@ export type SongSource = (typeof SONG_SOURCES)[number];
 /** Search tuning. */
 export const SEARCH_DEBOUNCE_MS = 500;
 export const SEARCH_MIN_CHARS = 3;
+export const SEARCH_MAX_CHARS = 80;
 export const SEARCH_RESULT_LIMIT = 8;
 export const SEARCH_TIMEOUT_MS = 8000;
+
+/**
+ * The server fallback (src/app/api/song-search). Tried only after the browser's
+ * own request to Apple fails the way an unreachable one does, a network failure
+ * or our timeout. Its own, longer, timeout: it goes browser to us to Apple and
+ * back.
+ */
+export const SONG_SEARCH_FALLBACK_PATH = "/api/song-search";
+export const SEARCH_FALLBACK_TIMEOUT_MS = 10_000;
+
+/**
+ * After the fallback has WORKED once for a failed browser request, this tab goes
+ * to the server first for this long, so every further search does not wait out a
+ * request that is known to fail. In memory only, so a reload tries the browser
+ * again.
+ */
+export const SEARCH_SERVER_FIRST_MS = 10 * 60_000;
+
+/**
+ * The per-member allowance on the fallback: check_rate_limit() bucket and
+ * ceiling. The bucket name has to be on the list in 0033 (the guard in the
+ * function AND the CHECK on signup_attempts.bucket) or the limiter raises.
+ * Fifteen a minute is about what a member typing a few searches uses; the whole
+ * app shares one address as far as Apple is concerned and Apple allows about
+ * twenty a minute, so this is deliberately low.
+ */
+export const SONG_SEARCH_LIMIT = { bucket: "song_search", limit: 15 } as const;
+export const SONG_SEARCH_WINDOW_SECONDS = 60;
+
+/**
+ * What POST /api/song-search answers, always as JSON. The status field is what
+ * the browser reads; the HTTP status says the same thing for anything else.
+ *
+ *   ok            hits are the answer (possibly none)
+ *   limited       this member is over their allowance (429)
+ *   busy          Apple is throttling the app's address (503)
+ *   error         anything else that went wrong on the server (502/503)
+ *   unauthorized  not signed in (401); forbidden: not a member (403)
+ *   bad_request   the term was missing, too short or the body was not JSON (400)
+ */
+export type SongSearchResponse =
+  | { status: "ok"; hits: SearchHit[] }
+  | {
+      status:
+        | "limited"
+        | "busy"
+        | "error"
+        | "unauthorized"
+        | "forbidden"
+        | "bad_request";
+    };
 
 /**
  * Apple throttles per IP and starts answering 403/429. When that happens the

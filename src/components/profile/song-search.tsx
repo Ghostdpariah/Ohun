@@ -7,17 +7,27 @@ import {
   SEARCH_BUSY_MESSAGE,
   SEARCH_BUSY_PAUSE_MS,
   SEARCH_DEBOUNCE_MS,
+  SEARCH_FALLBACK_TIMEOUT_MS,
+  SEARCH_MAX_CHARS,
   SEARCH_MIN_CHARS,
-  SEARCH_RESULT_LIMIT,
+  SEARCH_SERVER_FIRST_MS,
   SEARCH_TIMEOUT_MS,
+  SONG_SEARCH_FALLBACK_PATH,
   searchCache,
   type SearchHit,
 } from "@/lib/profile/constants";
+import {
+  buildItunesUrl,
+  normaliseSongTerm,
+  parseServerHits,
+  toSearchHits,
+} from "@/lib/profile/itunes";
 
 type SearchStatus = "idle" | "searching" | "error" | "empty" | "busy";
 
 /**
- * Why a search failed, in the four ways it can, plus one for a bug.
+ * Why a search failed, in the four ways the browser's own request can, plus one
+ * for a bug and one for the fallback.
  *
  *   timeout     our own 8 s abort fired, before or while the body was read
  *   network     fetch() rejected, so there was no response to look at: the
@@ -26,15 +36,26 @@ type SearchStatus = "idle" | "searching" | "error" | "empty" | "busy";
  *   http        a response came back with a status that is not a success
  *   parse       a 2xx came back but the body was not JSON
  *   unexpected  anything else: a bug in this file, not the network
+ *   server      the app's OWN route failed when it was asked first (see below)
  *
  * Only the class and the status are ever reported, never the search term, an
  * error message or any of the response (src/lib/monitoring/report.ts).
  */
-type FailureClass = "timeout" | "network" | "http" | "parse" | "unexpected";
+type FailureClass =
+  | "timeout"
+  | "network"
+  | "http"
+  | "parse"
+  | "unexpected"
+  | "server";
+
+/** How the server fallback went, for the failure it was tried after. */
+type FallbackOutcome = "ok" | "busy" | "failed" | "aborted";
 
 type Failure = {
   failureClass: FailureClass;
   httpStatus?: number;
+  fallback?: FallbackOutcome;
   /** How long the request had been running: near zero means refused, not slow. */
   elapsedMs: number;
   online: boolean;
@@ -57,61 +78,155 @@ function reportFailure(failure: Failure): void {
       ...(failure.httpStatus === undefined
         ? {}
         : { http_status: String(failure.httpStatus) }),
+      // Whether the server fallback rescued it: the number that says if the
+      // fallback is worth having.
+      ...(failure.fallback === undefined ? {} : { fallback: failure.fallback }),
     },
     extra: { elapsed_ms: failure.elapsedMs, online: failure.online },
     fingerprint: [
       "pinned-song-search",
       failure.failureClass,
       failure.httpStatus === undefined ? "" : String(failure.httpStatus),
+      failure.fallback ?? "",
     ],
   });
 }
 
 /**
- * Apple's search service, called straight from the browser, so each student
- * carries their own rate limit instead of the whole campus sharing one. Apple
- * sends `access-control-allow-origin: *`, so no proxy is needed.
+ * One attempt with its own time limit that also stops when the screen does.
  *
- * Only trackName, artistName and trackId are read. artworkUrl* and previewUrl
- * are deliberately never touched — no Apple artwork or audio is displayed or
- * stored.
+ * `parent` is aborted when the text changes or the box goes away; the attempt's
+ * own signal is aborted by that OR by its timeout, and `timedOut()` says which,
+ * so a timeout is a failure to report and a parent abort is somebody else's
+ * business. done() must be called when the attempt ends.
  */
-function buildUrl(term: string): string {
-  const params = new URLSearchParams({
-    media: "music",
-    entity: "song",
-    limit: String(SEARCH_RESULT_LIMIT),
-    country: "NG",
-    term,
-  });
+function attempt(parent: AbortSignal, ms: number) {
+  const controller = new AbortController();
+  let timedOut = false;
 
-  return `https://itunes.apple.com/search?${params.toString()}`;
+  const onParentAbort = () => controller.abort();
+  parent.addEventListener("abort", onParentAbort);
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, ms);
+
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut,
+    done: () => {
+      clearTimeout(timer);
+      parent.removeEventListener("abort", onParentAbort);
+    },
+  };
 }
 
-function toHits(payload: unknown): SearchHit[] {
-  const results = (payload as { results?: unknown } | null)?.results;
-  if (!Array.isArray(results)) return [];
+type AppleAnswer =
+  | { kind: "ok"; hits: SearchHit[] }
+  | { kind: "busy"; status: number };
 
-  const hits: SearchHit[] = [];
+/**
+ * The browser's own request to Apple, so each student carries their own rate
+ * limit instead of the whole campus sharing one. Apple sends
+ * `access-control-allow-origin: *` on a good answer, so no proxy is needed for
+ * the browsers this works in. Throws a SearchFailure; a 403 or 429 is not a
+ * failure but "busy".
+ */
+async function askApple(
+  term: string,
+  parent: AbortSignal,
+): Promise<AppleAnswer> {
+  const run = attempt(parent, SEARCH_TIMEOUT_MS);
 
-  for (const item of results) {
-    const row = item as Record<string, unknown>;
-    const { trackId, trackName, artistName } = row;
+  try {
+    let response: Response;
 
-    if (typeof trackId !== "number" && typeof trackId !== "string") continue;
-    if (typeof trackName !== "string" || typeof artistName !== "string") continue;
-    if (!trackName.trim() || !artistName.trim()) continue;
+    try {
+      response = await fetch(buildItunesUrl(term), { signal: run.signal });
+    } catch {
+      // No response at all. If it was our abort it is a timeout; otherwise the
+      // browser could not or would not make the request.
+      throw new SearchFailure(run.timedOut() ? "timeout" : "network");
+    }
 
-    hits.push({ id: String(trackId), title: trackName, artist: artistName });
+    if (response.status === 403 || response.status === 429) {
+      return { kind: "busy", status: response.status };
+    }
+
+    if (!response.ok) throw new SearchFailure("http", response.status);
+
+    let payload: unknown;
+
+    try {
+      payload = await response.json();
+    } catch {
+      // The abort also cuts a body that is still arriving.
+      throw new SearchFailure(run.timedOut() ? "timeout" : "parse");
+    }
+
+    return { kind: "ok", hits: toSearchHits(payload) };
+  } finally {
+    run.done();
   }
-
-  return hits;
 }
 
-/** Lowercased and whitespace-collapsed, so "Burna  Boy" hits the same cache key. */
-function normalizeTerm(term: string): string {
-  return term.trim().replace(/\s+/g, " ").toLowerCase();
+type ServerAnswer =
+  | { kind: "ok"; hits: SearchHit[] }
+  | { kind: "busy" }
+  | { kind: "failed"; httpStatus?: number };
+
+/**
+ * The fallback: the same search, asked of the app's own route, which asks Apple
+ * from the server (src/app/api/song-search). Tried only after askApple() failed
+ * as an unreachable request does, and first on this tab once it has worked. The
+ * term travels in the body of a POST, not the address.
+ */
+async function askServer(
+  term: string,
+  parent: AbortSignal,
+): Promise<ServerAnswer> {
+  const run = attempt(parent, SEARCH_FALLBACK_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(SONG_SEARCH_FALLBACK_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ term }),
+      signal: run.signal,
+    });
+
+    let body: unknown;
+
+    try {
+      body = await response.json();
+    } catch {
+      return { kind: "failed", httpStatus: response.status };
+    }
+
+    const status = (body as { status?: unknown } | null)?.status;
+
+    if (response.ok && status === "ok") {
+      const hits = parseServerHits(body);
+      if (hits) return { kind: "ok", hits };
+    }
+
+    if (status === "limited" || status === "busy") return { kind: "busy" };
+
+    return { kind: "failed", httpStatus: response.status };
+  } catch {
+    return { kind: "failed" };
+  } finally {
+    run.done();
+  }
 }
+
+/**
+ * Set when the fallback has rescued a failed browser request: until then this
+ * tab asks the server first. Module scope, so it outlives the search box
+ * remounting and dies with the page.
+ */
+const serverFirst = { until: 0 };
 
 export function SongSearch({
   formAction,
@@ -138,7 +253,7 @@ export function SongSearch({
   const pausedUntilRef = useRef(0);
 
   useEffect(() => {
-    const term = normalizeTerm(query);
+    const term = normaliseSongTerm(query);
 
     if (term.length < SEARCH_MIN_CHARS) {
       setHits([]);
@@ -162,24 +277,28 @@ export function SongSearch({
       return;
     }
 
-    const controller = new AbortController();
-    let timedOut = false;
+    // Aborted when the text changes or the box unmounts, which stops whatever
+    // is in flight, the browser's request or the fallback.
+    const lifetime = new AbortController();
 
     const debounce = setTimeout(async () => {
       const startedAt = Date.now();
 
-      const timeout = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, SEARCH_TIMEOUT_MS);
+      setStatus("searching");
+      setFailure(null);
 
       // Records a failure where the person can see it (development) and where
       // we can (Sentry). One call per failure, and nothing in it comes from
       // the term or the response.
-      const note = (failureClass: FailureClass, httpStatus?: number) => {
+      const note = (
+        failureClass: FailureClass,
+        httpStatus?: number,
+        fallback?: FallbackOutcome,
+      ) => {
         const next: Failure = {
           failureClass,
           httpStatus,
+          fallback,
           elapsedMs: Date.now() - startedAt,
           online: typeof navigator === "undefined" ? true : navigator.onLine,
         };
@@ -187,66 +306,89 @@ export function SongSearch({
         reportFailure(next);
       };
 
-      setStatus("searching");
-      setFailure(null);
+      const show = (found: SearchHit[]) => {
+        searchCache.set(term, found);
+        setHits(found);
+        setStatus(found.length > 0 ? "idle" : "empty");
+      };
+
+      // Apple, or our route, said no: back off for everyone on this tab, not
+      // just this keystroke, otherwise every following letter retries and earns
+      // another rejection.
+      const goBusy = () => {
+        const until = Date.now() + SEARCH_BUSY_PAUSE_MS;
+        pausedUntilRef.current = until;
+        setPausedUntil(until);
+        setHits([]);
+        setStatus("busy");
+      };
+
+      const fail = () => {
+        setHits([]);
+        setStatus("error");
+      };
+
+      // This tab has already found that the browser cannot reach Apple and the
+      // fallback can: go straight to it rather than wait out a request that is
+      // known to fail.
+      if (Date.now() < serverFirst.until) {
+        const answer = await askServer(term, lifetime.signal);
+        if (lifetime.signal.aborted) return;
+
+        if (answer.kind === "ok") return show(answer.hits);
+        if (answer.kind === "busy") return goBusy();
+
+        serverFirst.until = 0;
+        note("server", answer.httpStatus);
+        return fail();
+      }
 
       try {
-        let response: Response;
+        const answer = await askApple(term, lifetime.signal);
 
-        try {
-          response = await fetch(buildUrl(term), {
-            signal: controller.signal,
-          });
-        } catch {
-          // No response at all. If it was our abort it is a timeout; otherwise
-          // the browser could not or would not make the request.
-          throw new SearchFailure(timedOut ? "timeout" : "network");
-        }
+        if (answer.kind === "ok") return show(answer.hits);
 
-        if (response.status === 403 || response.status === 429) {
-          // Apple has said no. Back off for everyone on this tab, not just
-          // this keystroke — otherwise every following letter retries and
-          // earns another rejection.
-          const until = Date.now() + SEARCH_BUSY_PAUSE_MS;
-          pausedUntilRef.current = until;
-          setPausedUntil(until);
-          setHits([]);
-          setStatus("busy");
-          note("http", response.status);
-          return;
-        }
-
-        if (!response.ok) throw new SearchFailure("http", response.status);
-
-        let payload: unknown;
-
-        try {
-          payload = await response.json();
-        } catch {
-          // The abort also cuts a body that is still arriving.
-          throw new SearchFailure(timedOut ? "timeout" : "parse");
-        }
-
-        const next = toHits(payload);
-
-        searchCache.set(term, next);
-        setHits(next);
-        setStatus(next.length > 0 ? "idle" : "empty");
+        goBusy();
+        note("http", answer.status);
       } catch (error) {
         // Aborted because the text changed or the component unmounted: the
         // next run owns the UI, so leave it alone.
-        if (controller.signal.aborted && !timedOut) return;
+        if (lifetime.signal.aborted) return;
 
         const failed =
           error instanceof SearchFailure
             ? error
             : new SearchFailure("unexpected");
 
-        note(failed.failureClass, failed.httpStatus);
-        setHits([]);
-        setStatus("error");
-      } finally {
-        clearTimeout(timeout);
+        // Only a failure that looks like the browser being unable to reach
+        // Apple (nothing came back, or it was too slow) is worth a second try
+        // from the server. A status or a body that was not JSON means Apple was
+        // reached, and the server would meet the same thing.
+        if (failed.failureClass !== "network" && failed.failureClass !== "timeout") {
+          note(failed.failureClass, failed.httpStatus);
+          return fail();
+        }
+
+        const answer = await askServer(term, lifetime.signal);
+
+        if (lifetime.signal.aborted) {
+          note(failed.failureClass, failed.httpStatus, "aborted");
+          return;
+        }
+
+        if (answer.kind === "ok") {
+          serverFirst.until = Date.now() + SEARCH_SERVER_FIRST_MS;
+          note(failed.failureClass, failed.httpStatus, "ok");
+          return show(answer.hits);
+        }
+
+        if (answer.kind === "busy") {
+          note(failed.failureClass, failed.httpStatus, "busy");
+          return goBusy();
+        }
+
+        note(failed.failureClass, failed.httpStatus, "failed");
+        fail();
       }
     }, SEARCH_DEBOUNCE_MS);
 
@@ -254,7 +396,7 @@ export function SongSearch({
     // any request already in flight.
     return () => {
       clearTimeout(debounce);
-      controller.abort();
+      lifetime.abort();
     };
   }, [query, pausedUntil]);
 
@@ -271,7 +413,7 @@ export function SongSearch({
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search for a song"
         autoComplete="off"
-        maxLength={80}
+        maxLength={SEARCH_MAX_CHARS}
         disabled={disabled}
         className="h-11 text-[15px]"
       />
@@ -300,12 +442,11 @@ export function SongSearch({
 
       {/* Development only: why it failed. NODE_ENV is inlined at build time,
           so this is removed from a production bundle. */}
-      {process.env.NODE_ENV === "development" &&
-      failure &&
-      (status === "error" || status === "busy") ? (
+      {process.env.NODE_ENV === "development" && failure && status !== "searching" ? (
         <p className="mt-0.5 font-mono text-[11px] text-muted">
           dev: {failure.failureClass}
           {failure.httpStatus === undefined ? "" : ` ${failure.httpStatus}`}
+          {failure.fallback === undefined ? "" : ` → server ${failure.fallback}`}
           {` · ${failure.elapsedMs} ms · ${failure.online ? "online" : "offline"}`}
         </p>
       ) : null}

@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 /**
  * The app version: the git commit this build was made from, seven characters.
@@ -22,8 +23,32 @@ function appCommit(): string {
   }
 }
 
-const nextConfig: NextConfig = {
-  env: { NEXT_PUBLIC_APP_COMMIT: appCommit() },
+/**
+ * Whether error monitoring runs, decided once here and inlined into the browser
+ * and server code as NEXT_PUBLIC_SENTRY_ON ("1" or "", never anything else).
+ *
+ * On when a DSN is set, EXCEPT under `next dev`, where it stays off unless
+ * SENTRY_DEV=1 is set too. Local work throws errors all day (half-written code,
+ * a stopped database, a test page on purpose) and every one of them used to land
+ * in the same issue list as a real member's, tagged only by an `environment` that
+ * is easy to forget to filter. A build (`next build`, and so Vercel and a local
+ * `next start`) is a production build and is unaffected: the DSN alone turns it
+ * on, as before.
+ *
+ * Empty means the code behind the flag is removed from the bundle at build time,
+ * as it always was for an empty DSN.
+ */
+function sentryOn(phase: string): "1" | "" {
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return "";
+  if (phase !== PHASE_DEVELOPMENT_SERVER) return "1";
+  return process.env.SENTRY_DEV === "1" ? "1" : "";
+}
+
+const nextConfig = (phase: string): NextConfig => ({
+  env: {
+    NEXT_PUBLIC_APP_COMMIT: appCommit(),
+    NEXT_PUBLIC_SENTRY_ON: sentryOn(phase),
+  },
 
   /**
    * content/terms.md and content/privacy.md are read with fs by
@@ -45,6 +70,6 @@ const nextConfig: NextConfig = {
     "/terms": ["./content/terms.md", "./content/privacy.md"],
     "/privacy": ["./content/terms.md", "./content/privacy.md"],
   },
-};
+});
 
 export default nextConfig;
