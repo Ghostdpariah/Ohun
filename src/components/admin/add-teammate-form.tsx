@@ -10,9 +10,11 @@ const INITIAL: TeamState = { status: "idle" };
 /**
  * Add somebody to the team by their address.
  *
- * Two buttons, one field. They share the action every row toggle uses and
- * differ only in the role they send — adding is the same operation as turning
- * a role on, so it is the same call.
+ * Two buttons, one field. They share the action every row control uses and
+ * differ only in the role they send, and they send it in "add" mode: adding only
+ * ever RAISES somebody. Typing an admin's address and pressing "Add as manager"
+ * therefore says they are already an admin and changes nothing, where a row's
+ * control would have made them a manager.
  *
  * The address is how the pair is keyed, because set_manager() and set_admin()
  * take one and no function in 0024 returns a person's id. It has to be the
@@ -31,7 +33,7 @@ export function AddTeammateForm() {
       </p>
 
       <form action={formAction} className="mt-3">
-        <input type="hidden" name={TEAM_FIELDS.enabled} value="1" />
+        <input type="hidden" name={TEAM_FIELDS.mode} value="add" />
 
         <label htmlFor={TEAM_FIELDS.email} className="sr-only">
           Email address

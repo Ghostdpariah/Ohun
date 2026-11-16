@@ -20,13 +20,14 @@ export const metadata: Metadata = {
  * share a display name, so a roster of names alone could not be acted on
  * safely. No function in 0024 returns a person's id.
  *
- * ---- is_manager and is_admin are independent columns --------------------
+ * ---- one role per person -------------------------------------------------
  *
- * public.is_manager() returns true for an admin whose is_manager column is
- * false (0018), which is the usual state of an admin. So a row can read "Not a
- * manager" next to "Admin" and both are true: the column is off, the
- * capability is there. The note at the bottom says so, because a switch that
- * looks wrong is a switch somebody will keep pressing.
+ * Member, Manager or Admin, as ONE control per row. The database has two
+ * independent flags, is_manager and is_admin, and an admin is a manager whether
+ * or not the manager flag is set (0018), which is why two switches read as "Not
+ * a manager" beside "Admin". The action turns the one choice into the two
+ * functions (see actions.ts). The roster lists people who hold a role, so
+ * choosing Member takes somebody off it.
  *
  * Like the other admin screens, this is not the boundary. Every function
  * raises admin_only in Postgres, and set_admin() refuses any change that would
@@ -97,9 +98,8 @@ export default async function TeamPage() {
       )}
 
       <p className="mt-4 text-xs leading-[1.5] text-muted">
-        An admin can do everything a manager can, whether or not the manager
-        switch is on — so an admin usually reads as “Not a manager” here and
-        still sees every manager screen.
+        Choosing Member takes somebody off this list. They stay a member of
+        Ohun, with no admin access.
       </p>
 
       <p className="mt-2 text-xs leading-[1.5] text-muted">
@@ -109,8 +109,8 @@ export default async function TeamPage() {
       </p>
 
       <p className="mt-2 text-xs leading-[1.5] text-muted">
-        Managers approve artists and look after invite links. Admins also set
-        the campus limits and publish the terms. Up to 200 people.
+        A manager or an admin has to be made a Member here before a manager can
+        suspend them. Up to 200 people.
       </p>
     </AdminFrame>
   );

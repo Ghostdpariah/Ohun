@@ -71,11 +71,27 @@ export function isDecisionOutcome(value: unknown): value is DecisionOutcome {
 
 export const TEAM_FIELDS = {
   email: "email",
+  /** The role the person should END UP with: member, manager or admin. */
   role: "role",
-  enabled: "enabled",
+  /**
+   * "set" makes the role exactly this one, in either direction (a row's
+   * control). "add" only ever raises somebody (the add form): adding an admin's
+   * address "as manager" must never demote them.
+   */
+  mode: "mode",
 } as const;
 
-export const TEAM_ROLES = ["manager", "admin"] as const;
+/**
+ * The three things a person can be on /admin/team, lowest first.
+ *
+ * They are ONE choice, not two switches. The database has two independent flags
+ * (profiles.is_manager and profiles.is_admin, 0016 and 0018), and an admin is a
+ * manager whether or not the manager flag is set, so two switches read as
+ * "Not a manager" beside "Admin", which is a contradiction to anybody who does
+ * not know the flags are separate. This is the vocabulary the screen speaks;
+ * the action turns it into the two functions (set_manager, set_admin).
+ */
+export const TEAM_ROLES = ["member", "manager", "admin"] as const;
 
 export type TeamRole = (typeof TEAM_ROLES)[number];
 
@@ -83,6 +99,44 @@ export function isTeamRole(value: unknown): value is TeamRole {
   return (
     typeof value === "string" && (TEAM_ROLES as readonly string[]).includes(value)
   );
+}
+
+export const TEAM_MODES = ["set", "add"] as const;
+
+export type TeamMode = (typeof TEAM_MODES)[number];
+
+export function isTeamMode(value: unknown): value is TeamMode {
+  return (
+    typeof value === "string" && (TEAM_MODES as readonly string[]).includes(value)
+  );
+}
+
+export const TEAM_ROLE_LABELS: Record<TeamRole, string> = {
+  member: "Member",
+  manager: "Manager",
+  admin: "Admin",
+};
+
+/** The one line under the control, for the role the person holds now. */
+export const TEAM_ROLE_BLURBS: Record<TeamRole, string> = {
+  member: "No admin access.",
+  manager:
+    "Approves artists, handles reports (takedowns, suspensions), manages invite links.",
+  admin:
+    "Everything a manager can, plus reversing takedowns, lifting suspensions, limits and terms, and roles.",
+};
+
+/**
+ * The role a roster row shows. An admin is an admin whatever the manager flag
+ * says: the flag is usually false for an admin and means nothing there.
+ */
+export function roleOf(member: {
+  is_manager: boolean;
+  is_admin: boolean;
+}): TeamRole {
+  if (member.is_admin) return "admin";
+  if (member.is_manager) return "manager";
+  return "member";
 }
 
 /**
@@ -114,8 +168,9 @@ export type PendingApplication = {
  *
  * is_manager and is_admin are INDEPENDENT columns, and an admin's is_manager is
  * usually false: public.is_manager() returns true for an admin without the
- * column being set (0018). The screen has to say so, or the switches look
- * broken.
+ * column being set (0018). The screen no longer shows them as two switches: it
+ * shows ONE role per person (roleOf), and this stays the raw shape the function
+ * returns.
  */
 export type TeamMember = {
   display_name: string;

@@ -1,9 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { changeRole, type TeamState } from "@/app/admin/team/actions";
 import {
   TEAM_FIELDS,
+  TEAM_ROLES,
+  TEAM_ROLE_BLURBS,
+  TEAM_ROLE_LABELS,
+  roleOf,
   type TeamMember,
   type TeamRole,
 } from "@/lib/artists/constants";
@@ -11,21 +15,29 @@ import {
 const INITIAL: TeamState = { status: "idle" };
 
 /**
- * One person on the roster, with a switch for each role.
+ * One person on the roster, with ONE role control: Member, Manager or Admin.
  *
- * Two separate forms rather than one with two buttons, because each toggle
- * sends a DIFFERENT pair of values — its role and the opposite of what the row
- * currently shows — and a submit button can only contribute one name and
- * value. Both are fixed at render, so each button's label and effect are
- * decided by the data rather than worked out on tap.
+ * It replaced two independent switches. Those mirrored two database flags, and
+ * an admin is a manager whether or not the manager flag is set, so a row read
+ * "Not a manager" beside "Admin" and both were true. A person has one role; the
+ * action turns the choice into the two functions the database has.
  *
- * Each form reports beneath itself, which is why there are two hooks: a roster
- * of ten people cannot carry one shared message and still say which switch it
- * came from. That is LinkRow's reasoning, applied to a different pair.
+ * ---- the guards, and where each one lives -----------------------------------
  *
- * Removing somebody's LAST role takes them off this list, because
- * list_managers() returns people who hold one. The row then unmounts and its
- * message goes with it — the roster being shorter is the confirmation.
+ *   last admin      set_admin() refuses a change that would leave no admin at all
+ *                   (P0044), whatever this shows. The note under the roster says
+ *                   when it applies, and the refusal reads in the row.
+ *   your own admin  a note under your own row, as before: you can take it off
+ *                   while somebody else holds one.
+ *   leaving admin   needs a SECOND tap. Choosing Member or Manager on an admin
+ *                   opens a confirmation that says who becomes what, and nothing
+ *                   is sent until Confirm. (There was no confirmation before;
+ *                   only the note. Raising somebody, and every other change, is
+ *                   one tap.)
+ *
+ * Choosing Member takes the person off this list, because list_managers()
+ * returns people who hold a role. They stay a member of Ohun; the roster being
+ * shorter is the confirmation, as it was when the last role was switched off.
  */
 export function TeamRow({
   member,
@@ -35,12 +47,27 @@ export function TeamRow({
   /**
    * True when this is the signed-in admin's own row, matched on the address.
    * list_managers() returns no ids by design, so the only row the page can
-   * identify is the one belonging to the person reading it — which is the row
-   * that matters, because removing your own admin is the dangerous button
-   * here.
+   * identify is the one belonging to the person reading it, which is the row
+   * that matters, because removing your own admin is the dangerous tap here.
    */
   isYou: boolean;
 }) {
+  const [state, formAction, pending] = useActionState(changeRole, INITIAL);
+
+  /**
+   * The role waiting for a confirmation, tied to the state it was asked in. When
+   * the action answers, `state` is a new object and the confirmation goes with
+   * it, with no effect and no reset to forget.
+   */
+  const [armed, setArmed] = useState<{
+    role: TeamRole;
+    since: TeamState;
+  } | null>(null);
+
+  const current = roleOf(member);
+  const confirming = armed && armed.since === state ? armed.role : null;
+  const ownAdmin = isYou && current === "admin";
+
   return (
     <div className="mt-3 rounded-[20px] bg-surface-1 p-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -58,79 +85,97 @@ export function TeamRow({
 
       <p className="mt-0.5 truncate text-[13px] text-muted">{member.email}</p>
 
-      <RoleToggle
-        email={member.email}
-        role="manager"
-        on={member.is_manager}
-        onLabel="Manager"
-        offLabel="Not a manager"
-        turnOn="Make manager"
-        turnOff="Remove manager"
-      />
+      <form action={formAction} className="mt-3 border-t border-border pt-3">
+        <input type="hidden" name={TEAM_FIELDS.email} value={member.email} />
+        <input type="hidden" name={TEAM_FIELDS.mode} value="set" />
 
-      <RoleToggle
-        email={member.email}
-        role="admin"
-        on={member.is_admin}
-        onLabel="Admin"
-        offLabel="Not an admin"
-        turnOn="Make admin"
-        turnOff="Remove admin"
-        warn={isYou && member.is_admin}
-      />
-    </div>
-  );
-}
-
-function RoleToggle({
-  email,
-  role,
-  on,
-  onLabel,
-  offLabel,
-  turnOn,
-  turnOff,
-  warn = false,
-}: {
-  email: string;
-  role: TeamRole;
-  on: boolean;
-  onLabel: string;
-  offLabel: string;
-  turnOn: string;
-  turnOff: string;
-  /** Set for removing your own admin role: the one irreversible-ish tap here. */
-  warn?: boolean;
-}) {
-  const [state, formAction, pending] = useActionState(changeRole, INITIAL);
-
-  return (
-    <div className="mt-3 border-t border-border pt-3">
-      <form action={formAction} className="flex items-center gap-3">
-        <input type="hidden" name={TEAM_FIELDS.email} value={email} />
-        <input type="hidden" name={TEAM_FIELDS.role} value={role} />
-        {/* The opposite of what the row shows, decided at render. */}
-        <input type="hidden" name={TEAM_FIELDS.enabled} value={on ? "0" : "1"} />
-
-        <span className="min-w-0 flex-1 text-[13px] font-bold">
-          {on ? onLabel : offLabel}
-        </span>
-
-        <button
-          type="submit"
-          disabled={pending}
-          className="h-11 shrink-0 rounded-full bg-surface-2 px-4 text-[13px] font-bold text-text transition-colors hover:bg-surface-3 disabled:opacity-60"
+        {/* Three submit buttons, one per role: each sends the role it names, so
+            a tap is the whole request. Radios by role, not by type, so a screen
+            reader hears one choice of three and which is held. */}
+        <div
+          role="radiogroup"
+          aria-label={`Role for ${member.display_name}`}
+          className="flex gap-1 rounded-full bg-surface-2 p-1"
         >
-          {pending ? "Working…" : on ? turnOff : turnOn}
-        </button>
-      </form>
+          {TEAM_ROLES.map((role) => (
+            <button
+              key={role}
+              type="submit"
+              role="radio"
+              aria-checked={role === current}
+              name={TEAM_FIELDS.role}
+              value={role}
+              disabled={pending}
+              onClick={(event) => {
+                // The role already held: nothing to send.
+                if (role === current) {
+                  event.preventDefault();
+                  return;
+                }
 
-      {warn ? (
-        <p className="mt-1.5 text-[12px] leading-[1.4] text-muted">
-          This is your own admin role. You can take it off while somebody else
-          holds one.
+                // Leaving admin is the one change that asks twice.
+                if (current === "admin") {
+                  event.preventDefault();
+                  setArmed({ role, since: state });
+                }
+              }}
+              className={[
+                "h-11 flex-1 rounded-full text-[13px] transition-colors disabled:opacity-60",
+                role === current
+                  ? "bg-accent-fill font-extrabold text-on-accent"
+                  : "font-bold text-text",
+              ].join(" ")}
+            >
+              {TEAM_ROLE_LABELS[role]}
+            </button>
+          ))}
+        </div>
+
+        <p className="mt-2 text-[12px] leading-[1.4] text-muted">
+          {TEAM_ROLE_BLURBS[current]}
         </p>
-      ) : null}
+
+        {ownAdmin ? (
+          <p className="mt-1.5 text-[12px] leading-[1.4] text-muted">
+            This is your own admin role. You can take it off while somebody else
+            holds one.
+          </p>
+        ) : null}
+
+        {confirming ? (
+          <div
+            role="alertdialog"
+            aria-label="Confirm removing the admin role"
+            className="mt-3 rounded-input border border-danger px-3 py-3"
+          >
+            <p className="text-[13px] font-bold leading-[1.45]">
+              {ownAdmin
+                ? `Take your own admin role off? You become a ${TEAM_ROLE_LABELS[confirming].toLowerCase()}, you lose this screen, and only another admin can give it back.`
+                : `Remove ${member.display_name}’s admin role? They become a ${TEAM_ROLE_LABELS[confirming].toLowerCase()}.`}
+            </p>
+
+            <div className="mt-2.5 flex gap-2">
+              <button
+                type="submit"
+                name={TEAM_FIELDS.role}
+                value={confirming}
+                disabled={pending}
+                className="h-11 flex-1 rounded-full bg-danger text-[13px] font-extrabold text-bg transition-opacity disabled:opacity-60"
+              >
+                {pending ? "Working…" : "Remove admin role"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setArmed(null)}
+                disabled={pending}
+                className="h-11 shrink-0 rounded-full border-2 border-border bg-bg px-4 text-[13px] font-bold text-text disabled:opacity-60"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </form>
 
       {state.status === "saved" ? (
         <p role="status" className="mt-1.5 text-[12px] leading-[1.4] text-muted">

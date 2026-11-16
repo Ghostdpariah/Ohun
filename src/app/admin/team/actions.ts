@@ -1,35 +1,62 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { setAdminRole, setManagerRole } from "@/lib/artists/admin";
-import { TEAM_FIELDS, isTeamRole } from "@/lib/artists/constants";
+import {
+  setAdminRole,
+  setManagerRole,
+  type RoleChange,
+} from "@/lib/artists/admin";
+import {
+  TEAM_FIELDS,
+  isTeamMode,
+  isTeamRole,
+  type TeamRole,
+} from "@/lib/artists/constants";
 import { REFERRAL_ERRORS, referralMessage } from "@/lib/referrals/messages";
 
 /**
- * The one write behind /admin/team, serving both controls.
+ * The one write behind /admin/team, serving the row control and the add form.
  *
- * The add form and a row's toggle do the same thing — set one role on one
- * address — so they share this action rather than having one each. The only
- * difference is where the values come from: the form has a field for the
- * address and sends enabled=1, a toggle has it in a hidden field and sends the
- * opposite of what the row currently shows.
+ * A person has ONE role on this screen (member, manager or admin), and this turns
+ * "end up with this role" into the two functions the database has, set_manager()
+ * and set_admin(), which set two independent flags. An admin is a manager whether
+ * or not the manager flag is set (0018), so the manager flag is ignored when the
+ * target is admin and cleared when the target is member.
  *
- * No role check here. set_manager() and set_admin() raise admin_only (P0027)
- * themselves, and set_admin() also raises last_admin (P0044) for a change that
- * would leave the campus with no admin at all — both against profiles rows the
- * caller cannot read. This action could not enforce either: the anon key is
- * public, so it is as reachable as any other endpoint.
+ *   set  member    set_admin(false), then set_manager(false)
+ *   set  manager   set_manager(true), then set_admin(false)
+ *   set  admin     set_admin(true), and the manager flag is left alone
+ *   add  manager   set_manager(true), and an admin is NEVER demoted by it
+ *   add  admin     set_admin(true)
  *
- * ---- the address ---------------------------------------------------------
+ * ---- order, because two of these are two calls ------------------------------
  *
- * It is validated here for the sentence, and normalised in the database rather
- * than here: set_manager() lowercases and trims before looking anything up, so
- * one place decides what "the same address" means.
+ * They are not one transaction, and no SQL was added to make them one. Each pair
+ * is ordered so that a failure between the calls leaves the person with the MORE
+ * access they had, never less: an admin made a manager gets the manager flag
+ * first, and only then loses admin; an admin made a member loses admin first,
+ * because set_admin() is the one that can refuse (last_admin, P0044) and a refusal
+ * must leave everything exactly as it was.
  *
- * It never reaches a log. logServerError records the RPC's own error, which
- * names the refusal and not the arguments. Postgres MAY put the address in its
- * statement log on a failing call — that is noted in 0024 beside the function,
- * where it is true, rather than pretended away here.
+ * set_admin(false) on somebody who is not an admin is a quiet no-op (0024), which
+ * is what lets "member" and "manager" run it unconditionally without reading the
+ * person's current flags: nothing here trusts a flag sent by the browser.
+ *
+ * ---- no role check here ---------------------------------------------------
+ *
+ * set_manager() and set_admin() raise admin_only (P0027) themselves, and
+ * set_admin() also raises last_admin (P0044) for a change that would leave the
+ * campus with no admin at all, both against profiles rows the caller cannot
+ * read. This action could not enforce either: the anon key is public, so it is as
+ * reachable as any other endpoint.
+ *
+ * ---- the address ----------------------------------------------------------
+ *
+ * Validated here for the sentence, and normalised in the database rather than
+ * here: set_manager() lowercases and trims before looking anything up, so one
+ * place decides what "the same address" means. It never reaches a log.
+ * logServerError records the RPC's own error, which names the refusal and not
+ * the arguments.
  */
 
 export type TeamState =
@@ -50,6 +77,16 @@ function refuse(key: keyof typeof REFERRAL_ERRORS): TeamState {
   };
 }
 
+type Step = Awaited<ReturnType<typeof setAdminRole>>;
+
+function failed(step: Step): TeamState | null {
+  if (step.status !== "error") return null;
+
+  const copy = referralMessage(step.error);
+
+  return { status: "error", title: copy.title, message: copy.body };
+}
+
 export async function changeRole(
   _previous: TeamState,
   formData: FormData,
@@ -61,26 +98,65 @@ export async function changeRole(
   }
 
   const role = formData.get(TEAM_FIELDS.role);
-  if (!isTeamRole(role)) return refuse("unknown");
+  const mode = formData.get(TEAM_FIELDS.mode);
 
-  /*
-    "1" or "0", never presence. A checkbox is absent from the payload when
-    unticked, which cannot express "take this role away" — and a toggle has to
-    send both directions from one button.
-  */
-  const raw = String(formData.get(TEAM_FIELDS.enabled) ?? "");
-  if (raw !== "1" && raw !== "0") return refuse("unknown");
+  if (!isTeamRole(role) || !isTeamMode(mode)) return refuse("unknown");
 
-  const enabled = raw === "1";
+  // Adding is only ever raising. "Add as member" is meaningless, and is how a
+  // typo would quietly strip somebody's roles.
+  if (mode === "add" && role === "member") return refuse("unknown");
 
-  const result =
+  let last: RoleChange | null = null;
+
+  if (mode === "add") {
+    const step =
+      role === "admin"
+        ? await setAdminRole(email, true)
+        : await setManagerRole(email, true);
+
+    const refusal = failed(step);
+    if (refusal) return refusal;
+
+    last = step.status === "ok" ? step.data : null;
+
+    revalidatePath(PATH);
+
+    const who = last?.display_name ?? "That member";
+
+    // Adding an admin "as manager" changes nothing and must not claim it did.
+    if (role === "manager" && last?.is_admin) {
+      return {
+        status: "saved",
+        message: `${who} is already an admin, which includes everything a manager can do.`,
+      };
+    }
+
+    return {
+      status: "saved",
+      message: role === "admin" ? `${who} is an admin.` : `${who} is a manager.`,
+    };
+  }
+
+  // ---- set: end up with exactly this role -----------------------------------
+  const steps: Array<() => Promise<Step>> =
     role === "admin"
-      ? await setAdminRole(email, enabled)
-      : await setManagerRole(email, enabled);
+      ? [() => setAdminRole(email, true)]
+      : role === "manager"
+        ? [() => setManagerRole(email, true), () => setAdminRole(email, false)]
+        : [() => setAdminRole(email, false), () => setManagerRole(email, false)];
 
-  if (result.status === "error") {
-    const copy = referralMessage(result.error);
-    return { status: "error", title: copy.title, message: copy.body };
+  for (const run of steps) {
+    const step = await run();
+
+    const refusal = failed(step);
+    if (refusal) {
+      // A refusal halfway leaves what the order guarantees (see above), and the
+      // page is re-read so the row shows what is true now.
+      revalidatePath(PATH);
+      return refusal;
+    }
+
+    last = step.status === "ok" ? step.data : last;
   }
 
   revalidatePath(PATH);
@@ -89,25 +165,16 @@ export async function changeRole(
     The name comes back from the function, so the confirmation can say who was
     changed without this action ever having read the profiles table.
 
-    A null row cannot happen — both functions return the row they just updated
-    — but saying "saved" without a name beats asserting one that is not there.
+    A null row cannot happen: both functions return the row they just updated.
+    Saying "saved" without a name beats asserting one that is not there.
   */
-  const name = result.data?.display_name ?? null;
-  const who = name ?? "That member";
+  const who = last?.display_name ?? "That member";
 
-  if (role === "admin") {
-    return {
-      status: "saved",
-      message: enabled
-        ? `${who} is an admin.`
-        : `${who} is not an admin any more.`,
-    };
-  }
-
-  return {
-    status: "saved",
-    message: enabled
-      ? `${who} is a manager.`
-      : `${who} is not a manager any more.`,
+  const sentence: Record<TeamRole, string> = {
+    member: `${who} no longer has a role.`,
+    manager: `${who} is a manager.`,
+    admin: `${who} is an admin.`,
   };
+
+  return { status: "saved", message: sentence[role] };
 }
