@@ -174,7 +174,7 @@ export async function requestSignInLink(
     options: {
       // Joining creates the auth user; signing in must never do so.
       shouldCreateUser: mode === "join",
-      emailRedirectTo: `${origin}/auth/callback`,
+      emailRedirectTo: `${origin}/auth/confirm`,
       ...(mode === "join" ? { data: { invite_code: code } } : {}),
       // Supabase verifies it with Cloudflare, once, and refuses the request if it
       // is false. Left out entirely when there is none (development only).

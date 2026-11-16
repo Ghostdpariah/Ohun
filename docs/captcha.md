@@ -50,7 +50,7 @@ Do this for **each** Supabase project, with the matching widget's secret: develo
 ## 4. Check it
 
 1. `npm run build` and `npm run dev` as usual. Open `/signup`: the check appears above the button, and the button is off until it finishes.
-2. Request a link. It arrives. Open it in the same browser (see docs/email-templates.md for why that matters until the templates are changed).
+2. Request a link. It arrives. Open it in any browser (docs/email-templates.md says what that needs: the RedirectTo templates in the project).
 3. Do the same on a `/join/<slug>` page.
 4. On the Vercel preview, as above. If the widget shows an error there, the preview host is not in widget 1's hostname list.
 

@@ -27,7 +27,7 @@ import {
 /**
  * The join page's server action: validate, rate-limit, then send a magic link.
  *
- * It does NOT create the profile. That happens in /auth/callback once the
+ * It does NOT create the profile. That happens in /auth/confirm once the
  * person has proved they own the address, which is the only point at which
  * consent can be attributed to anybody.
  */
@@ -212,7 +212,7 @@ export async function requestJoinLink(
     email,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: `${origin}/auth/callback`,
+      emailRedirectTo: `${origin}/auth/confirm`,
       // Verified by Supabase with Cloudflare, once. Left out only in development
       // with no site key.
       ...(captchaToken ? { captchaToken } : {}),

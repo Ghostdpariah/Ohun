@@ -5,14 +5,33 @@ import { siteUrl } from "@/lib/env";
 import { finishSignIn, safeNext } from "@/lib/auth/finish-sign-in";
 
 /**
- * Primary sign-in landing point: token-hash flow.
+ * THE sign-in landing point. Every link the app asks Supabase to send lands here:
+ * both server actions that request a link pass `${origin}/auth/confirm` as
+ * emailRedirectTo.
  *
- * The Supabase "Magic Link" email template is customised to link here:
+ * The Supabase "Magic Link" and "Confirm signup" email templates build the link
+ * from that address, not from the project's Site URL, so one Supabase project can
+ * serve localhost, a preview and the real domain at once:
  *
- *   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email
+ *   {{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email
  *
- * verifyOtp() consumes the hash once, server-side, so the token never reaches
- * client JavaScript. Everything after that is the shared onboarding tail.
+ * Two things can arrive, and this handles both:
+ *
+ *   token_hash + type   the token-hash flow. verifyOtp() consumes the hash once,
+ *                       server-side, so the token never reaches client JavaScript
+ *                       and the link works in whichever browser opens it. This is
+ *                       what the templates in docs/email-templates.md send.
+ *   code                the PKCE flow, which is what Supabase's STOCK templates
+ *                       send (their link goes through Supabase and comes back here
+ *                       with ?code=). exchangeCodeForSession() needs the browser
+ *                       that asked for the link, so it only works there. It is
+ *                       here so a project whose templates have not been changed
+ *                       still signs people in, instead of failing at the very first
+ *                       step. It was /auth/callback's whole job, and that route
+ *                       stays only for links already sent.
+ *
+ * Either way everything after is the shared onboarding tail (finishSignIn), and
+ * `next` goes through the same safeNext() as it always did.
  */
 
 // Only the two types this app issues. Recovery, invite and email_change tokens
@@ -28,6 +47,7 @@ function parseType(value: string | null): EmailOtpType {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const tokenHash = searchParams.get("token_hash");
+  const code = searchParams.get("code");
   const type = parseType(searchParams.get("type"));
   const next = safeNext(searchParams.get("next"));
 
@@ -35,16 +55,17 @@ export async function GET(request: Request) {
   // or the Origin header — both are client-controlled.
   const origin = siteUrl();
 
-  if (!tokenHash) {
+  // Neither a token hash nor a code: nothing to verify, and nothing is looked up.
+  if (!tokenHash && !code) {
     return NextResponse.redirect(`${origin}/signup?error=link_invalid`);
   }
 
   const supabase = await createClient();
 
-  const { error: verifyError } = await supabase.auth.verifyOtp({
-    token_hash: tokenHash,
-    type,
-  });
+  // A token hash wins if both somehow arrive: it is the flow this route is for.
+  const { error: verifyError } = tokenHash
+    ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type })
+    : await supabase.auth.exchangeCodeForSession(code as string);
 
   if (verifyError) {
     return NextResponse.redirect(`${origin}/signup?error=link_invalid`);

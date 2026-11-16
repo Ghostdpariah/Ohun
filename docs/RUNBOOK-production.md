@@ -133,10 +133,10 @@ Resend is its own account, separate from the Supabase one.
 ## 7. Supabase Auth settings (production project)
 
 1. **Authentication, URL Configuration.**
-   - **Site URL:** `PROD-URL`. This must be the same address as `NEXT_PUBLIC_SITE_URL` in step 9: the email templates build their link from it.
-   - **Redirect URLs:** add `PROD-URL/auth/confirm` and `PROD-URL/auth/callback`. Remove any localhost entries from this project.
+   - **Redirect URLs:** add `PROD-URL/auth/confirm`, spelled exactly as the app sends it (no trailing slash). The email templates build their link from the address the app asked for (`{{ .RedirectTo }}`, which is `NEXT_PUBLIC_SITE_URL` plus `/auth/confirm`), so this entry is what makes the link point at the right place. It must therefore be the same address as `NEXT_PUBLIC_SITE_URL` in step 9. A fresh production project needs no `/auth/callback` entry. Remove any localhost entries from this project.
+   - **Site URL:** `PROD-URL`. With the `{{ .RedirectTo }}` templates it is only the fallback Supabase uses if a redirect address is not on the list above, but set it anyway.
 2. **Authentication, Providers.** Email is on. Every other provider is off. Anonymous sign-ins are off. **Allow new users to sign up is on** (joining creates the account). Leave **Confirm email** on.
-3. **Authentication, Email Templates.** Paste the two token-hash templates from docs/email-templates.md into **Magic Link** and **Confirm signup**. Both subjects and bodies.
+3. **Authentication, Email Templates.** Paste the two token-hash templates from docs/email-templates.md into **Magic Link** and **Confirm signup**. Both subjects and bodies. They use `{{ .RedirectTo }}`, not `{{ .SiteURL }}`.
 4. **Project Settings, Authentication, SMTP settings** (the dashboard has also placed it under Authentication, Emails). Turn on **custom SMTP** with Resend:
    - Host `smtp.resend.com`, port `465`.
    - Username `resend`.

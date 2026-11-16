@@ -40,8 +40,8 @@ docs/sentry.md: create the free Sentry project, put its DSN in `.env.local` as `
 4. Vercel, Settings, Environment Variables, **Preview only**, these names: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL` (`https://ohun-git-preview-YOUR-SLUG.vercel.app`, for the branch `preview` only), `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (widget 1), `RATE_LIMIT_PEPPER` (a new `openssl rand -hex 32`, Secret), `RESEND_API_KEY` (Secret), `EMAIL_FROM`, `APPLICATIONS_NOTIFY_EMAIL`, and optionally `NEXT_PUBLIC_SENTRY_DSN` (step 4a).
 5. Add the preview host to widget 1's hostnames (docs/captcha.md, step 1).
 6. `git push origin main:preview`. Open the preview URL, sign in to Vercel when asked.
-7. Supabase (**development**): Authentication, URL Configuration, Redirect URLs: add the preview URL with `/auth/callback` and with `/auth/confirm`. Leave Site URL alone. Check that the Magic Link and Confirm signup templates are still the **stock** ones: until step 9, the iPhone must use the same-browser link.
-8. On the iPhone, in Safari only: open the preview URL, sign in to Vercel, request a link in that tab and open it in that same browser. Then check (a) the band on `/matches` plays or shows "Tap to play"; (b) tapping the photo halves changes the photo, **including a tap where your finger wobbles a little**; (c) a swipe of more than about 90 px decides (right is hi, left is pass); (d) audio keeps playing with the screen locked.
+7. Supabase (**development**): Authentication, URL Configuration, Redirect URLs: add the preview URL with `/auth/confirm` (keep the localhost one; leave Site URL alone). Then paste the two **RedirectTo** email templates from docs/email-templates.md into the Magic Link and Confirm signup tabs. One development project now serves localhost and the preview, and the link works in any browser.
+8. On the iPhone, in Safari: open the preview URL, sign in to Vercel, request a link and open it from Mail (any browser works now; you end up signed in in the one that opened it). Then check (a) the band on `/matches` plays or shows "Tap to play"; (b) tapping the photo halves changes the photo, **including a tap where your finger wobbles a little**; (c) a swipe of more than about 90 px decides (right is hi, left is pass); (d) audio keeps playing with the screen locked.
 
 **Done when:** the preview opens on the laptop and the iPhone, you can sign in on both, and (a) to (d) each work or you have sent me what you saw. If a tap does nothing or a swipe never starts, say which: the three numbers that govern it are in src/lib/matches/gesture.ts.
 
@@ -63,10 +63,10 @@ Use a member, an artist, a manager and an admin account (two members, so one can
 The morning after 0032 was applied, in the development SQL editor: `select j.jobname, d.status, d.start_time from cron.job_run_details d join cron.job j using (jobid) order by d.start_time desc limit 5;`
 **Done when:** a run of `cleanup-rate-limit` shows status `succeeded`.
 
-## 8. Token-hash email templates on development
+## 8. Check the sign-in link properly
 
-docs/email-templates.md: paste both templates into the **development** project, then its "Check it" steps 1 to 4. Do this only after step 5 is finished: from now on the development project's emails link to `localhost`, which a phone cannot open.
-**Done when:** a link opened in a different browser signs you in, a second open says it has expired, and a brand-new address through a join link gets the **Confirm signup** email and finishes onboarding.
+docs/email-templates.md, "Check it", steps 1 to 5, with the RedirectTo templates you pasted in step 5 (item 7).
+**Done when:** a link requested on localhost points at localhost and one requested on the preview points at the preview, a link opened in a different browser signs you in, a second open says it has expired, and a brand-new address through a join link gets the **Confirm signup** email and finishes onboarding.
 
 ## 9. Production, following docs/RUNBOOK-production.md in order
 

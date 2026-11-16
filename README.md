@@ -46,13 +46,13 @@ signup form report that sign-in is not configured instead of crashing.
 3. Run `supabase/seed.sql` in the SQL editor. It prints five bootstrap codes,
    flagged `is_bootstrap`. They are generated in the database at run time —
    no real code is ever committed to this repository.
-4. Auth → URL Configuration → add **both** `<your-url>/auth/confirm` and
-   `<your-url>/auth/callback` to **Redirect URLs**. Magic links will not come
-   back to the app without this.
-5. Auth → Email Templates → **Magic Link**, replace the link with the
-   token-hash form (see "Sign-in routes" below). If you leave the stock
-   template, the `/auth/callback` route handles it — that is the development
-   path.
+4. Auth → URL Configuration → add `<your-url>/auth/confirm` to **Redirect URLs**
+   (one entry per address that will request links: localhost, a preview, the
+   real domain). Magic links will not come back to the app without this.
+5. Auth → Email Templates → **Magic Link** and **Confirm signup**, paste the
+   templates in docs/email-templates.md (they use `{{ .RedirectTo }}`). If you
+   leave the stock templates, `/auth/confirm` still handles them, but only in the
+   browser that asked for the link.
 6. Copy the project URL and **anon** key into `.env.local`, set
    `NEXT_PUBLIC_SITE_URL` to your base URL, and generate a pepper with
    `openssl rand -hex 32`. Do not add a service_role key — see "Secrets"
@@ -139,8 +139,9 @@ Joining:
 
 | Route | Flow | Used by |
 |---|---|---|
-| `/auth/confirm?token_hash=…&type=email` | `verifyOtp` — token hash never reaches the browser | production, custom email template |
-| `/auth/callback?code=…` | `exchangeCodeForSession` — PKCE | development, and Supabase's stock template |
+| `/auth/confirm?token_hash=…&type=email` | `verifyOtp` — token hash never reaches the browser | every link the app sends, with the templates in docs/email-templates.md |
+| `/auth/confirm?code=…` | `exchangeCodeForSession` — PKCE, same browser only | a project still on Supabase's stock templates |
+| `/auth/callback?code=…` | `exchangeCodeForSession` — PKCE | kept only for links sent before the switch to `/auth/confirm`; can be deleted an hour after |
 
 Both call the same `finishSignIn()` helper in `src/lib/auth/finish-sign-in.ts`,
 so onboarding behaviour cannot drift between them.
@@ -152,11 +153,16 @@ client-controlled, so trusting either would turn sign-in into an open redirect
 that hands the token to another domain. `verifyOtp` accepts only `email` and
 `magiclink` token types; recovery, invite and email_change tokens are rejected.
 
-For the token-hash flow, set the Magic Link template body link to:
+Both server actions that request a link send `emailRedirectTo` as
+`<NEXT_PUBLIC_SITE_URL>/auth/confirm`, and the templates build the link from it:
 
 ```
-{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email
+{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email
 ```
+
+That is what lets one Supabase project serve localhost, a preview and the real
+domain. The full templates, and the Redirect URLs list they depend on, are in
+docs/email-templates.md.
 
 ### Rate limits
 
@@ -387,8 +393,8 @@ src/app/(shell)/          feed, upload, profile, now-playing, artists/[id], plac
 src/app/api/play/[id]/    playback route handler (signed URL redirect)
 src/app/settings/         Settings, outside the shell (no nav)
 src/app/signup/           signup page and its server action (join + sign in)
-src/app/auth/confirm/     token-hash sign-in (production)
-src/app/auth/callback/    PKCE sign-in (development)
+src/app/auth/confirm/     where every sign-in link lands (token hash, or PKCE code)
+src/app/auth/callback/    PKCE sign-in, kept only for links sent before the switch
 src/components/ui/        shadcn/ui primitives mapped to our tokens
 src/components/profile/   identity card, pinned songs, chips, privacy note
 src/components/feed/      feed hero, track rows, genre chips, queue handoff

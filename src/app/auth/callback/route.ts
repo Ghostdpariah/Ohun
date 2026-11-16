@@ -4,11 +4,14 @@ import { siteUrl } from "@/lib/env";
 import { finishSignIn, safeNext } from "@/lib/auth/finish-sign-in";
 
 /**
- * Development path, and the fallback for Supabase's default email template.
+ * KEPT FOR LINKS ALREADY SENT. Nothing asks for this address any more: the two
+ * server actions that request a link send emailRedirectTo as /auth/confirm, which
+ * handles the PKCE code as well as the token hash (src/app/auth/confirm/route.ts).
  *
- * Exchanges the PKCE code for a session, then runs the same onboarding tail as
- * /auth/confirm. Production uses /auth/confirm with a token hash; this route
- * stays so the stock template keeps working without editing it.
+ * A magic link is good for an hour, so a link requested just before a deploy
+ * still points here, and this route exchanges its code exactly as it always did.
+ * It can be deleted once nothing issued before the switch can still be live; the
+ * Redirect URLs entry for it can go at the same time.
  */
 
 export async function GET(request: Request) {

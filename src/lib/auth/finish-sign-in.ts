@@ -6,8 +6,9 @@ import { referralErrorKey } from "@/lib/referrals/messages";
 import { SLUG_PATTERN } from "@/lib/referrals/constants";
 
 /**
- * Shared tail of both sign-in routes: /auth/confirm (token-hash, production)
- * and /auth/callback (PKCE code, development and the default email template).
+ * Shared tail of both sign-in routes: /auth/confirm, which takes a token hash or
+ * a PKCE code and is where every link now lands, and /auth/callback, kept only
+ * for links sent before that switch.
  *
  * By the time this runs the person has proved they own the email address. What
  * is left is onboarding: redeem the invite stashed in auth metadata, or let an
