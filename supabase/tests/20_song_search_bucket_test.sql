@@ -328,7 +328,7 @@ insert into _tap (line)
 select is(
   ((select outcome from public._role_probe where case_name = 'ss_k2'))::text,
   'true',
-  'another member's digest has its own allowance'
+  'another member''s digest has its own allowance'
 );
 
 insert into _tap (line)
