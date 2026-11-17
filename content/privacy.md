@@ -12,7 +12,7 @@
 - **Your display name**, and up to six profile photos. Each photo has a setting: Everyone, Matches only, or Hidden.
 - **Your taste**: the genres and intents you pick, and up to three songs you pin. A pinned song is only its title and artist.
 - **Your contact handles**: a WhatsApp number and an Instagram name, if you add them.
-- **About you, if you add it**: your department, your level (100L to 600L, or Postgraduate), up to four music skills, and one prompt with an answer of up to 120 characters. All of it is optional, and all of it is shown on your match card.
+- **About you, if you add it**: your course, your level (100L to 600L, or Postgraduate), up to four music skills, and one prompt with an answer of up to 120 characters. All of it is optional, and all of it is shown on your match card.
 - **OAU verification, if you choose it.** You give an address ending in @student.oauife.edu.ng and we email a six-digit code to it. We do not keep that address. We keep a one-way scrambled version of it (made with a secret only the app holds), so the same student address cannot verify two accounts; a one-way scrambled version of the code while it waits to be used; a masked version of the address (its first letter and the domain) so we can show you where the code went; and the date you were verified. Other members see a badge, and verified people rank slightly higher in Matches. Verified means you could read a code sent to an OAU student address; it does not confirm that you are currently enrolled, who you are, or your age.
 - **If you are an artist**: your artist name, the tracks and cover images you upload, and your artist application.
 
@@ -47,7 +47,7 @@
 - **Blocks:** while both accounts exist.
 - **Reports, takedowns and suspensions:** they are kept as a record and are not deleted when they are closed. A report you filed stays in the review queue when you delete your account, without your name on it. Closed reports, reversed takedowns and suspension records about you are deleted with your account. You cannot delete your account while a report about you is open or a takedown of your content is in force.
 - **Artist applications:** while your account exists.
-- **Your department, level, music skills and prompt answer:** while your account exists; you can change or clear them at any time.
+- **Your course, level, music skills and prompt answer:** while your account exists; you can change or clear them at any time.
 - **Your OAU verification date and the scrambled version of your student email:** while your account exists. Deleting your account deletes both and frees that student address for another account. Suspending it does not. The code you are sent stops working after 10 minutes; the record of a waiting code (two scrambled values and the masked address) is replaced the next time you ask for a code and deleted with your account.
 - **Sign-in attempt digests:** about a day, then deleted by a nightly clean-up.
 
@@ -84,5 +84,5 @@ A contact address has not been set up yet. It goes here before this draft is rep
 - **Whether a takedown record, which keeps the path of a removed photo, needs its own retention limit.**
 - **Whether the contact handles and photos shared after a match are covered by consent as written.**
 - **Whether keeping a one-way scrambled version of a student email address, a masked version and a verification date is covered by the consent and notice as written, and whether "verified" is a claim that needs its own wording.**
-- **Whether showing a member's department and level to people who are suggested to them needs its own notice.**
+- **Whether showing a member's course and level to people who are suggested to them needs its own notice.**
 - **Whether the lawful basis, the data protection registration and the rules on 18 and over need anything not mentioned here.**

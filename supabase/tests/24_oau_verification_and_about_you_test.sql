@@ -8,10 +8,10 @@
 --
 -- What it proves
 --   THE FIELDS
---   * a member can edit department, level, music_skills and the prompt with their own
+--   * a member can edit course, level, music_skills and the prompt with their own
 --     session, and cannot write oau_verified_at (no column privilege).
 --   * every closed set and length refuses what it should (23514): a level outside the
---     list, five skills, an unknown skill, a repeated skill, a department of 61
+--     list, five skills, an unknown skill, a repeated skill, a course of 61
 --     characters, blank or with a control character, an unknown prompt, a prompt with
 --     no answer and an answer with no prompt, an answer of 121 characters or blank.
 --     Clearing everything back to nothing is allowed.
@@ -31,9 +31,10 @@
 --     table has any client privilege; RLS is on; the constraints on hashes, the mask
 --     and the attempt counter hold.
 --   * my_oau_status() says verified or pending with only the MASKED address.
---   * the rate-limit bucket oau_code works, stops at its limit, and was added to the
---     guard AND the table CHECK together; the other buckets and the closed guard still
---     work.
+--   * the rate-limit buckets oau_code (per member) and oau_email (per student email
+--     hash) work, stop at their limits, are independent of each other, and were added
+--     to the guard AND the table CHECK together; the other buckets and the closed guard
+--     still work.
 --   WHAT PEOPLE SEE
 --   * my_matches(): a verified candidate scores exactly 2 more than an otherwise
 --     identical one and ranks above it; a verified candidate with NO shared music is
@@ -54,7 +55,7 @@
 --     the development database, so the ranking assertions filter to T24 names and
 --     need the database to have fewer than about 45 other candidates scoring above 7.
 --
--- Plan: 100.
+-- Plan: 106.
 
 create extension if not exists pgtap with schema extensions;
 
@@ -62,7 +63,7 @@ create temp table _tap (n serial, line text);
 
 set search_path = public, extensions;
 
-select plan(100);
+select plan(106);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -114,14 +115,14 @@ values
 -- As the owner, because a member cannot write oau_verified_at.
 update public.profiles
    set oau_verified_at = now(),
-       department = 'T24 Dept', level = '300L',
+       course = 'T24 Course', level = '300L',
        music_skills = array['Produce', 'Keys']::text[],
        prompt_key = 'party_song', prompt_answer = 'T24 answer'
  where id = '24a00002-0000-0000-0000-000000000002';
 
 update public.profiles set oau_verified_at = now() where id in ('24a00004-0000-0000-0000-000000000004', '24a0000a-0000-0000-0000-00000000000a', '24a0000b-0000-0000-0000-00000000000b');
 
-update public.profiles set department = 'T24 V3 Dept' where id = '24a00007-0000-0000-0000-000000000007';
+update public.profiles set course = 'T24 V3 Course' where id = '24a00007-0000-0000-0000-000000000007';
 
 insert into public.profile_photos (user_id, position, visibility)
 values ('24a00001-0000-0000-0000-000000000001', 1, 'everyone'), ('24a00002-0000-0000-0000-000000000002', 1, 'everyone'), ('24a00003-0000-0000-0000-000000000003', 1, 'everyone'), ('24a00004-0000-0000-0000-000000000004', 1, 'everyone');
@@ -284,7 +285,7 @@ set local request.jwt.claims =
 reset role;
 set local role authenticated;
 select public._probe('f_ok', $sql$
-  update public.profiles set department = 'T24 Viewer Dept', level = '400L', music_skills = array['Sing', 'Rap']::text[], prompt_key = 'teach_me', prompt_answer = 'T24 teach me' where id = auth.uid()
+  update public.profiles set course = 'T24 Viewer Course', level = '400L', music_skills = array['Sing', 'Rap']::text[], prompt_key = 'teach_me', prompt_answer = 'T24 teach me' where id = auth.uid()
 $sql$);
 select public._probe('f_verified_at', $sql$
   update public.profiles set oau_verified_at = now() where id = auth.uid()
@@ -301,14 +302,14 @@ $sql$);
 select public._probe('f_dup_skill', $sql$
   update public.profiles set music_skills = array['Sing', 'Sing']::text[] where id = auth.uid()
 $sql$);
-select public._probe('f_dept_long', $sql$
-  update public.profiles set department = repeat('x', 61) where id = auth.uid()
+select public._probe('f_course_long', $sql$
+  update public.profiles set course = repeat('x', 61) where id = auth.uid()
 $sql$);
-select public._probe('f_dept_blank', $sql$
-  update public.profiles set department = '   ' where id = auth.uid()
+select public._probe('f_course_blank', $sql$
+  update public.profiles set course = '   ' where id = auth.uid()
 $sql$);
-select public._probe('f_dept_ctrl', $sql$
-  update public.profiles set department = 'a' || chr(9) || 'b' where id = auth.uid()
+select public._probe('f_course_ctrl', $sql$
+  update public.profiles set course = 'a' || chr(9) || 'b' where id = auth.uid()
 $sql$);
 select public._probe('f_prompt_unknown', $sql$
   update public.profiles set prompt_key = 'nope', prompt_answer = 'x' where id = auth.uid()
@@ -326,7 +327,7 @@ select public._probe('f_answer_blank', $sql$
   update public.profiles set prompt_answer = '   ' where id = auth.uid()
 $sql$);
 select public._probe('f_clear', $sql$
-  update public.profiles set department = null, level = null, music_skills = '{}', prompt_key = null, prompt_answer = null where id = auth.uid()
+  update public.profiles set course = null, level = null, music_skills = '{}', prompt_key = null, prompt_answer = null where id = auth.uid()
 $sql$);
 set local request.jwt.claims =
   '{"sub":"24a00005-0000-0000-0000-000000000005","role":"authenticated"}';
@@ -582,6 +583,24 @@ $sql$);
 select public._probe_value('rl6', $sql$
   select public.check_rate_limit('oau_code', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 5, 3600)::text
 $sql$);
+select public._probe_value('re1', $sql$
+  select public.check_rate_limit('oau_email', '8888888888888888888888888888888888888888888888888888888888888888', 3, 3600)::text
+$sql$);
+select public._probe_value('re2', $sql$
+  select public.check_rate_limit('oau_email', '8888888888888888888888888888888888888888888888888888888888888888', 3, 3600)::text
+$sql$);
+select public._probe_value('re3', $sql$
+  select public.check_rate_limit('oau_email', '8888888888888888888888888888888888888888888888888888888888888888', 3, 3600)::text
+$sql$);
+select public._probe_value('re4', $sql$
+  select public.check_rate_limit('oau_email', '8888888888888888888888888888888888888888888888888888888888888888', 3, 3600)::text
+$sql$);
+select public._probe_value('re_other_key', $sql$
+  select public.check_rate_limit('oau_email', '7777777777777777777777777777777777777777777777777777777777777777', 3, 3600)::text
+$sql$);
+select public._probe_value('re_independent', $sql$
+  select public.check_rate_limit('oau_code', '8888888888888888888888888888888888888888888888888888888888888888', 3, 3600)::text
+$sql$);
 select public._probe('rl_bogus', $sql$
   select public.check_rate_limit('bogus', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 5, 3600)
 $sql$);
@@ -595,6 +614,9 @@ reset role;
 select public._probe('rl_table_ok', $sql$
   insert into public.signup_attempts (bucket, key_hash, window_start, attempts) values ('oau_code', '9999999999999999999999999999999999999999999999999999999999999999', now() - interval '40 days', 1)
 $sql$);
+select public._probe('rl_table_email', $sql$
+  insert into public.signup_attempts (bucket, key_hash, window_start, attempts) values ('oau_email', '6666666666666666666666666666666666666666666666666666666666666666', now() - interval '40 days', 1)
+$sql$);
 select public._probe('rl_table_bad', $sql$
   insert into public.signup_attempts (bucket, key_hash, window_start, attempts) values ('oau_codes', '9999999999999999999999999999999999999999999999999999999999999999', now() - interval '40 days', 1)
 $sql$);
@@ -603,10 +625,10 @@ set local request.jwt.claims =
 reset role;
 set local role authenticated;
 select public._probe_value('m_c1', $sql$
-  select concat_ws('|', m.verified::text, m.department, m.level, m.music_skills::text, m.prompt_key, m.prompt_answer) from public.my_matches() m where m.display_name = 'T24 Verified Cand'
+  select concat_ws('|', m.verified::text, m.course, m.level, m.music_skills::text, m.prompt_key, m.prompt_answer) from public.my_matches() m where m.display_name = 'T24 Verified Cand'
 $sql$);
 select public._probe_value('m_c2', $sql$
-  select concat_ws('|', m.verified::text, m.department, m.level, m.music_skills::text, m.prompt_key, m.prompt_answer) from public.my_matches() m where m.display_name = 'T24 Plain Cand'
+  select concat_ws('|', m.verified::text, m.course, m.level, m.music_skills::text, m.prompt_key, m.prompt_answer) from public.my_matches() m where m.display_name = 'T24 Plain Cand'
 $sql$);
 select public._probe_count('m_c3', $sql$
   select 1 from public.my_matches() m where m.display_name = 'T24 Verified NoMusic'
@@ -624,7 +646,7 @@ set local request.jwt.claims =
 reset role;
 set local role authenticated;
 select public._probe_value('d_c1', $sql$
-  select concat_ws('|', d.verified::text, d.department, d.level, d.music_skills::text, d.prompt_key, d.prompt_answer) from public.match_detail((select v::uuid from public._fixture where k = 'off_c1')) d
+  select concat_ws('|', d.verified::text, d.course, d.level, d.music_skills::text, d.prompt_key, d.prompt_answer) from public.match_detail((select v::uuid from public._fixture where k = 'off_c1')) d
 $sql$);
 reset role;
 insert into public.match_decisions (viewer_id, candidate_id, decision) values ('24a00001-0000-0000-0000-000000000001', '24a00002-0000-0000-0000-000000000002', 'hi'), ('24a00002-0000-0000-0000-000000000002', '24a00001-0000-0000-0000-000000000001', 'hi');
@@ -633,7 +655,7 @@ set local request.jwt.claims =
 reset role;
 set local role authenticated;
 select public._probe_value('c_c1', $sql$
-  select concat_ws('|', c.verified::text, c.department, c.level, c.music_skills::text, c.prompt_key, c.prompt_answer) from public.my_connections() c where c.display_name = 'T24 Verified Cand'
+  select concat_ws('|', c.verified::text, c.course, c.level, c.music_skills::text, c.prompt_key, c.prompt_answer) from public.my_connections() c where c.display_name = 'T24 Verified Cand'
 $sql$);
 select public._probe_value('ar_verified', $sql$
   select public.artist_oau_verified('24a0000a-0000-0000-0000-00000000000a')::text
@@ -668,7 +690,7 @@ insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'f_ok'),
   'ok',
-  'a member can edit department, level, skills and the prompt with their own session'
+  'a member can edit course, level, skills and the prompt with their own session'
 );
 
 insert into _tap (line)
@@ -708,23 +730,23 @@ select is(
 
 insert into _tap (line)
 select is(
-  (select outcome from public._role_probe where case_name = 'f_dept_long'),
+  (select outcome from public._role_probe where case_name = 'f_course_long'),
   '23514',
-  'a department of 61 characters is refused'
+  'a course of 61 characters is refused'
 );
 
 insert into _tap (line)
 select is(
-  (select outcome from public._role_probe where case_name = 'f_dept_blank'),
+  (select outcome from public._role_probe where case_name = 'f_course_blank'),
   '23514',
-  'a blank department is refused'
+  'a blank course is refused'
 );
 
 insert into _tap (line)
 select is(
-  (select outcome from public._role_probe where case_name = 'f_dept_ctrl'),
+  (select outcome from public._role_probe where case_name = 'f_course_ctrl'),
   '23514',
-  'a department with a control character is refused'
+  'a course with a control character is refused'
 );
 
 insert into _tap (line)
@@ -1170,7 +1192,7 @@ select is(
 
 insert into _tap (line)
 select is(
-  ((select concat_ws(',', has_column_privilege('authenticated', 'public.profiles', 'oau_verified_at', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'department', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'level', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'music_skills', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'prompt_key', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'prompt_answer', 'update')::text)))::text,
+  ((select concat_ws(',', has_column_privilege('authenticated', 'public.profiles', 'oau_verified_at', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'course', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'level', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'music_skills', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'prompt_key', 'update')::text, has_column_privilege('authenticated', 'public.profiles', 'prompt_answer', 'update')::text)))::text,
   'false,true,true,true,true,true',
   'the five fields are editable and oau_verified_at is not'
 );
@@ -1205,6 +1227,41 @@ select is(
 
 insert into _tap (line)
 select is(
+  (select outcome from public._role_probe where case_name = 're1'),
+  'true',
+  'the oau_email bucket counts per student email hash: the first code for an address is allowed'
+);
+
+insert into _tap (line)
+select is(
+  (select outcome from public._role_probe where case_name = 're3'),
+  'true',
+  'the third is allowed'
+);
+
+insert into _tap (line)
+select is(
+  (select outcome from public._role_probe where case_name = 're4'),
+  'false',
+  'the fourth in the hour is refused, so one inbox cannot be flooded'
+);
+
+insert into _tap (line)
+select is(
+  (select outcome from public._role_probe where case_name = 're_other_key'),
+  'true',
+  'another address has its own allowance'
+);
+
+insert into _tap (line)
+select is(
+  (select outcome from public._role_probe where case_name = 're_independent'),
+  'true',
+  'and the same digest in the member bucket is counted separately'
+);
+
+insert into _tap (line)
+select is(
   (select outcome from public._role_probe where case_name = 'rl_bogus'),
   '22023',
   'the guard is still closed: an unknown bucket is refused'
@@ -1233,6 +1290,13 @@ select is(
 
 insert into _tap (line)
 select is(
+  (select outcome from public._role_probe where case_name = 'rl_table_email'),
+  'ok',
+  'the table CHECK accepts oau_email too'
+);
+
+insert into _tap (line)
+select is(
   (select outcome from public._role_probe where case_name = 'rl_table_bad'),
   '23514',
   'and still refuses a bucket that is not on the list'
@@ -1240,15 +1304,15 @@ select is(
 
 insert into _tap (line)
 select is(
-  ((select concat_ws('|', (select count(*) from unnest(array['ip','email','join_ip','join_email','join_miss','song_search','oau_code']) n where (select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.signup_attempts'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%bucket%') like '%''' || n || '''%'), (select count(*) from pg_constraint where conrelid = 'public.signup_attempts'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%bucket%'), (select conname from pg_constraint where conrelid = 'public.signup_attempts'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%bucket%'))))::text,
-  '7|1|signup_attempts_bucket_known',
-  'the CHECK lists all seven buckets, is the only one that mentions the bucket, and kept its name'
+  ((select concat_ws('|', (select count(*) from unnest(array['ip','email','join_ip','join_email','join_miss','song_search','oau_code','oau_email']) n where (select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.signup_attempts'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%bucket%') like '%''' || n || '''%'), (select count(*) from pg_constraint where conrelid = 'public.signup_attempts'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%bucket%'), (select conname from pg_constraint where conrelid = 'public.signup_attempts'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%bucket%'))))::text,
+  '8|1|signup_attempts_bucket_known',
+  'the CHECK lists all eight buckets, is the only one that mentions the bucket, and kept its name'
 );
 
 insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'm_c1'),
-  'true|T24 Dept|300L|{Produce,Keys}|party_song|T24 answer',
+  'true|T24 Course|300L|{Produce,Keys}|party_song|T24 answer',
   'the verified candidate''s card carries verified and every About-you field'
 );
 
@@ -1283,21 +1347,21 @@ select is(
 insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'd_c1'),
-  'true|T24 Dept|300L|{Produce,Keys}|party_song|T24 answer',
+  'true|T24 Course|300L|{Produce,Keys}|party_song|T24 answer',
   'match_detail returns the same six columns'
 );
 
 insert into _tap (line)
 select is(
   (select outcome from public._role_probe where case_name = 'c_c1'),
-  'true|T24 Dept|300L|{Produce,Keys}|party_song|T24 answer',
+  'true|T24 Course|300L|{Produce,Keys}|party_song|T24 answer',
   'and so does my_connections'
 );
 
 insert into _tap (line)
 select is(
   ((select concat_ws('|', pg_get_function_result('public.my_matches()'::regprocedure), pg_get_function_result('public.match_detail(uuid)'::regprocedure), pg_get_function_result('public.my_connections()'::regprocedure))))::text,
-  'TABLE(offer_id uuid, rank integer, display_name text, photo_path text, reason text, genres text[], intents text[], verified boolean, department text, level text, music_skills text[], prompt_key text, prompt_answer text)|TABLE(photo_paths text[], shared_artists jsonb, shared_songs jsonb, shared_genres text[], verified boolean, department text, level text, music_skills text[], prompt_key text, prompt_answer text)|TABLE(connection_id uuid, display_name text, photo_path text, whatsapp text, instagram text, connected_at timestamp with time zone, verified boolean, department text, level text, music_skills text[], prompt_key text, prompt_answer text)',
+  'TABLE(offer_id uuid, rank integer, display_name text, photo_path text, reason text, genres text[], intents text[], verified boolean, course text, level text, music_skills text[], prompt_key text, prompt_answer text)|TABLE(photo_paths text[], shared_artists jsonb, shared_songs jsonb, shared_genres text[], verified boolean, course text, level text, music_skills text[], prompt_key text, prompt_answer text)|TABLE(connection_id uuid, display_name text, photo_path text, whatsapp text, instagram text, connected_at timestamp with time zone, verified boolean, course text, level text, music_skills text[], prompt_key text, prompt_answer text)',
   'the three return types are exactly the ones promised'
 );
 
@@ -1346,14 +1410,14 @@ select is(
 insert into _tap (line)
 select is(
   ((select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(public._xj('v3_export') -> 'profile') k))::text,
-  'age_confirmed_at,department,display_name,display_name_chosen,email,instagram,is_admin,is_artist,is_manager,joined_at,level,music_skills,oau_verified_at,prompt_answer,prompt_key,terms_accepted_at,terms_version,whatsapp',
+  'age_confirmed_at,course,display_name,display_name_chosen,email,instagram,is_admin,is_artist,is_manager,joined_at,level,music_skills,oau_verified_at,prompt_answer,prompt_key,terms_accepted_at,terms_version,whatsapp',
   'the profile section gained the five fields and oau_verified_at'
 );
 
 insert into _tap (line)
 select is(
-  ((select concat_ws('|', (public._xj('v3_export') #>> '{profile,oau_verified_at}') is not null, public._xj('v3_export') #>> '{profile,department}')))::text,
-  'true|T24 V3 Dept',
+  ((select concat_ws('|', (public._xj('v3_export') #>> '{profile,oau_verified_at}') is not null, public._xj('v3_export') #>> '{profile,course}')))::text,
+  'true|T24 V3 Course',
   'and holds their own values'
 );
 

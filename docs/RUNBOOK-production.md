@@ -182,6 +182,7 @@ If the project already exists from the preview setup, use it.
 | `RESEND_API_KEY` | the `ohun-production` key (step 6) | Secret |
 | `EMAIL_FROM` | the sender address chosen in "Decide first" | plain |
 | `APPLICATIONS_NOTIFY_EMAIL` | the contact mailbox chosen in "Decide first". Since 0035 it is the fallback for the application and report emails and the reply-to on the owner emails | plain |
+| `OAU_EMAIL_PEPPER` | a new one for the production project: run `openssl rand -hex 32`. **Never rotate it and never lose it** (it makes one student email verify one account; a new value would let every verified student verify again with another account). Keep a copy in a password manager. Used for the student email hash and nothing else. If production starts with the development database's verified emails copied across, it must be the SAME value | Secret |
 | `NOTIFY_RECIPIENTS_KEY` | a new one: run `openssl rand -hex 32` and paste the output. Then store its SHA-256 hash in the production database (docs/PRE-BETA.md, 6f). Never reuse development's | Secret |
 | `NEXT_PUBLIC_SENTRY_DSN` | optional: the Sentry project's DSN (docs/sentry.md). Leave it out and no error monitoring loads | plain |
 

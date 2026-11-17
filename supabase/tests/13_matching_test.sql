@@ -509,7 +509,7 @@ $sql$);
 -- 0037: the card carries six more columns. A candidate who is not verified and has
 -- filled in nothing reads false and empty (concat_ws skips the nulls).
 select public._probe_value('new_cols_unverified', $sql$
-  select concat_ws('|', m.verified::text, m.department, m.level, m.music_skills::text, m.prompt_key, m.prompt_answer)
+  select concat_ws('|', m.verified::text, m.course, m.level, m.music_skills::text, m.prompt_key, m.prompt_answer)
     from public.my_matches() m
    where m.display_name = 'T13 Cand One'
 $sql$);
@@ -875,8 +875,8 @@ select is(
 insert into _tap (line)
 select is(
   pg_get_function_result('public.my_matches()'::regprocedure),
-  'TABLE(offer_id uuid, rank integer, display_name text, photo_path text, reason text, genres text[], intents text[], verified boolean, department text, level text, music_skills text[], prompt_key text, prompt_answer text)',
-  '0037: my_matches also returns verified, department, level, music_skills, prompt_key and prompt_answer'
+  'TABLE(offer_id uuid, rank integer, display_name text, photo_path text, reason text, genres text[], intents text[], verified boolean, course text, level text, music_skills text[], prompt_key text, prompt_answer text)',
+  '0037: my_matches also returns verified, course, level, music_skills, prompt_key and prompt_answer'
 );
 
 insert into _tap (line)

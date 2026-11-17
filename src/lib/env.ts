@@ -128,6 +128,26 @@ export function notifyRecipientsKey(): string | null {
 }
 
 /**
+ * The secret the OAU student email is hashed with (HMAC-SHA-256) before it reaches the
+ * database. Server-only, never NEXT_PUBLIC_. Used for that and NOTHING ELSE: not for the
+ * code hash, not for a rate-limit key of anything but the student-email bucket.
+ *
+ * IT MUST NEVER BE ROTATED OR LOST. The hash of a student email is what makes one
+ * student email verify one account (private.oau_verified_emails, 0037). A new value
+ * would hash every address differently, so every student who has verified could verify
+ * a second account, and a lost value cannot be recovered from the hashes. Keep a copy
+ * in a password manager. docs/SECURITY.md and the runbook say the same.
+ *
+ * Null when unset: verification then refuses to start (the screen says it is not set up)
+ * rather than hashing with an empty key.
+ */
+export function oauEmailPepper(): string | null {
+  const value = process.env.OAU_EMAIL_PEPPER;
+
+  return value && value.length >= 32 ? value : null;
+}
+
+/**
  * Server-only pepper for rate-limit pseudonymisation.
  *
  * Deliberately NOT prefixed NEXT_PUBLIC_: this value must never be inlined

@@ -18,7 +18,7 @@ Audit before executing. One hour of "what's changed since this was written" beat
 
 ## Stack
 Next.js 16 (App Router, Turbopack), React 19, TypeScript strict, Tailwind CSS v4 (CSS theme variables, no tailwind.config.js), shadcn/ui mapped to our tokens, Supabase (Postgres, Auth magic link, Storage, RLS) via @supabase/ssr, Resend SMTP (domain ohun.ng, sender on mail.ohun.ng), Cloudflare DNS, Vercel (not deployed yet). Route guards are in src/proxy.ts (Next 16 renamed middleware).
-Env (in .env.local, never read or print it): NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, RATE_LIMIT_PEPPER (server only, 32+ chars), NEXT_PUBLIC_SITE_URL (required in production).
+Env (in .env.local, never read or print it): NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, RATE_LIMIT_PEPPER (server only, 32+ chars), NEXT_PUBLIC_SITE_URL (required in production), NOTIFY_RECIPIENTS_KEY (server only: the key the database functions that must be the server's answer to, 0035), OAU_EMAIL_PEPPER (server only: hashes the OAU student email and nothing else, NEVER rotate or lose it).
 
 ## Hard rules (non-negotiable)
 1. NEVER run anything against the Supabase project: no `supabase db push/reset/link`, no REST calls with keys, no scripts that connect. Write migrations to supabase/migrations and SHOW them before any app code that depends on them. The user reviews them (an independent reviewer reads them too) and runs them in the SQL editor.
@@ -26,7 +26,7 @@ Env (in .env.local, never read or print it): NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBL
 3. No `git push`, no force operations, no `rm -rf`. Commits only when asked. Never commit .env*.
 4. After writing code, list every table, column, function, policy and storage rule it uses and the migration that creates each one. A column used without a migration is a bug (this broke the app once: display_name_set). Update src/lib/schema-contract.ts only AFTER the user confirms the migration is applied.
 5. Two import boundaries the compiler cannot see, in opposite directions. (a) Server-only code (next/headers, supabase/server, "server-only") must never be imported, directly or transitively, by a "use client" file. (b) A "use server" file must export ONLY async functions — a type guard, a const, a class or any other synchronous export is a build error, because every export becomes a callable endpoint; `export type` is erased before the bundler looks and is fine. Neither direction is visible to `npx tsc --noEmit`; only `npm run build` catches (b). Shared constants, types and guards live in small shared modules (`src/lib/<domain>/constants.ts`). See docs/SECURITY.md lessons 5 and 9.
-6. Do not claim verification anywhere: members are "Invited members". Nothing verifies OAU affiliation or age.
+6. Nothing verifies identity, current enrolment or age. The only check is a code sent to an @student.oauife.edu.ng address, and a badge may say only that: the OAU verified badge, tappable, reads "Verified with an @student.oauife.edu.ng email. It doesn't confirm identity or age." Members are "Invited members". Never write "verified student", "real", "confirmed" or "checked" about a person, and never imply the badge means more.
 
 Everything else is in docs/SECURITY.md. Read it before touching SQL.
 

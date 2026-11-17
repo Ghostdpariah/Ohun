@@ -78,12 +78,15 @@
 --       the server and kept so the code screen can show it after a reload; it is the
 --       only trace of the address, and it goes with the pending row.
 --
--- PER-MEMBER RATE LIMIT. The new bucket oau_code is added to the bucket guard AND the
--- table CHECK together, as 0020 did. The app calls check_rate_limit('oau_code', ...)
--- keyed on an HMAC of the member's id, recommended 5 a hour, and a second time keyed
--- on an HMAC of the student email, recommended 3 a hour, so nobody can use the app to
--- flood one student's inbox. The 60-second cooldown and the five-attempt cap are the
--- database's own and do not depend on the app calling the limiter.
+-- RATE LIMITS, TWO BUCKETS. oau_code and oau_email are added to the bucket guard AND
+-- the table CHECK together, as 0020 did. Before it asks the database for a code the app
+-- calls check_rate_limit('oau_code', ...) keyed on an HMAC of the member's id (decided:
+-- 5 an hour), and check_rate_limit('oau_email', ...) keyed on the student email HASH
+-- (decided: 3 an hour), so nobody can use the app to flood one student's inbox from
+-- many accounts. The email bucket's key is the same hash the database stores in
+-- private.oau_verified_emails, and a signup_attempts row lives about a day. The
+-- 60-second cooldown and the five-attempt cap are the database's own and do not depend
+-- on the app calling the limiter.
 --
 -- ===========================================================================
 -- 4. ONE STUDENT EMAIL, ONE ACCOUNT
@@ -108,7 +111,7 @@
 -- and the owner can read their own row through the existing select policy), and five
 -- optional fields a member may edit with COLUMN-LEVEL grants, like the handles in
 -- 0027:
---   department    text, 1 to 60 characters, free text (the app suggests from a list)
+--   course        text, 1 to 60 characters, free text (the app suggests from a list)
 --   level         100L to 600L or Postgraduate
 --   music_skills  at most 4 of Sing, Rap, Produce, DJ, Guitar, Keys, Drums,
 --                 Write songs, Just listen; each at most once
@@ -119,7 +122,7 @@
 -- Every closed set has a CHECK; the grant is the only way in, and the profile
 -- policies are unchanged.
 --
--- Typed fields (department, the answer) are reportable through the existing
+-- Typed fields (course, the answer) are reportable through the existing
 -- "Something else" reason of a person report; no new report type is needed.
 --
 -- ===========================================================================
@@ -132,7 +135,7 @@
 --                       (4) outweighs it. The reason text is untouched and never
 --                       mentions verification. The score is frozen with the 24-hour
 --                       cache, so a member who verifies moves up at the next rebuild.
---                       Returns six more columns: verified, department, level,
+--                       Returns six more columns: verified, course, level,
 --                       music_skills, prompt_key, prompt_answer.
 --   match_detail()      the same six columns.
 --   my_connections()    the same six columns.
@@ -163,7 +166,7 @@ create schema if not exists private;
 -- ---------------------------------------------------------------------------
 alter table public.profiles
   add column if not exists oau_verified_at timestamptz,
-  add column if not exists department text,
+  add column if not exists course text,
   add column if not exists level text,
   add column if not exists music_skills text[] not null default '{}',
   add column if not exists prompt_key text,
@@ -171,8 +174,8 @@ alter table public.profiles
 
 comment on column public.profiles.oau_verified_at is
   'When this account passed the OAU student-email check, or null. Written only by verify_oau_code(): it is in no column grant. Readable by its owner through profiles_select_own; everybody else gets a boolean through my_matches(), match_detail(), my_connections() and artist_oau_verified().';
-comment on column public.profiles.department is
-  'Free text, 1 to 60 characters, optional. The app suggests from a draft list and accepts anything.';
+comment on column public.profiles.course is
+  'The course the member studies, free text, 1 to 60 characters, optional. The app suggests from a third-party list of OAU courses and accepts anything.';
 comment on column public.profiles.level is
   '100L to 600L or Postgraduate, optional.';
 comment on column public.profiles.music_skills is
@@ -182,15 +185,15 @@ comment on column public.profiles.prompt_key is
 comment on column public.profiles.prompt_answer is
   'The member''s answer to the prompt, 1 to 120 characters. Set or null together with prompt_key.';
 
-alter table public.profiles drop constraint if exists profiles_department_shape;
+alter table public.profiles drop constraint if exists profiles_course_shape;
 alter table public.profiles
-  add constraint profiles_department_shape
+  add constraint profiles_course_shape
   check (
-    department is null
+    course is null
     or (
-      char_length(department) <= 60
-      and btrim(department) <> ''
-      and department !~ '[[:cntrl:]]'
+      char_length(course) <= 60
+      and btrim(course) <> ''
+      and course !~ '[[:cntrl:]]'
     )
   );
 
@@ -268,7 +271,7 @@ alter table public.profiles
 
 -- Additive: Postgres merges column privileges, so the earlier grants stay. Note what
 -- is NOT listed: oau_verified_at.
-grant update (department, level, music_skills, prompt_key, prompt_answer)
+grant update (course, level, music_skills, prompt_key, prompt_answer)
   on public.profiles to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -371,11 +374,11 @@ alter table public.signup_attempts
   add constraint signup_attempts_bucket_known
   check (bucket in (
     'ip', 'email', 'join_ip', 'join_email', 'join_miss', 'song_search',
-    'oau_code'
+    'oau_code', 'oau_email'
   ));
 
 comment on column public.signup_attempts.bucket is
-  'Which allowance this row counts. The list is closed on purpose: a free-text bucket would let a careless caller fragment counting and silently defeat the limit. Widened in 0020 (join page), 0033 (song search) and 0037 (OAU code requests); the guard in check_rate_limit() must list the same names.';
+  'Which allowance this row counts. The list is closed on purpose: a free-text bucket would let a careless caller fragment counting and silently defeat the limit. Widened in 0020 (join page), 0033 (song search) and 0037 (OAU code requests, per member and per student email); the guard in check_rate_limit() must list the same names.';
 
 -- ---------------------------------------------------------------------------
 -- The function
@@ -412,12 +415,12 @@ declare
   v_window_start timestamptz;
   v_attempts integer;
 begin
-  -- The one changed list (0037 added oau_code). Kept in step with
+  -- The one changed list (0037 added oau_code and oau_email). Kept in step with
   -- signup_attempts_bucket_known above: the guard gives a caller a clear 22023 instead of a constraint
   -- violation naming a constraint they cannot see.
   if p_bucket not in (
     'ip', 'email', 'join_ip', 'join_email', 'join_miss', 'song_search',
-    'oau_code'
+    'oau_code', 'oau_email'
   ) then
     raise exception 'invalid bucket' using errcode = '22023';
   end if;
@@ -754,7 +757,7 @@ returns table (
   genres text[],
   intents text[],
   verified boolean,
-  department text,
+  course text,
   level text,
   music_skills text[],
   prompt_key text,
@@ -1012,7 +1015,7 @@ begin
       else array_remove(p.intents, 'meet_someone')
     end,
     (p.oau_verified_at is not null),
-    p.department,
+    p.course,
     p.level,
     p.music_skills,
     p.prompt_key,
@@ -1040,7 +1043,7 @@ end;
 $$;
 
 comment on function public.my_matches() is
-  'The caller''s ranked stack, built on demand and cached for 24 hours. Returns offer ids, never candidate ids. Requires the caller to have a photo set to everyone (P0046). Excludes anybody in a blocked pair, and any pair that has ever had a block, at build time and again on every read (0029); a suspended artist is neither scored nor named (0030). 0037: an OAU-verified candidate scores +2 (only among people who already share an artist, song or genre), and each row carries verified, department, level, music_skills, prompt_key and prompt_answer.';
+  'The caller''s ranked stack, built on demand and cached for 24 hours. Returns offer ids, never candidate ids. Requires the caller to have a photo set to everyone (P0046). Excludes anybody in a blocked pair, and any pair that has ever had a block, at build time and again on every read (0029); a suspended artist is neither scored nor named (0030). 0037: an OAU-verified candidate scores +2 (only among people who already share an artist, song or genre), and each row carries verified, course, level, music_skills, prompt_key and prompt_answer.';
 
 revoke all on function public.my_matches() from public;
 revoke all on function public.my_matches() from anon;
@@ -1055,7 +1058,7 @@ returns table (
   shared_songs jsonb,
   shared_genres text[],
   verified boolean,
-  department text,
+  course text,
   level text,
   music_skills text[],
   prompt_key text,
@@ -1072,7 +1075,7 @@ declare
   v_my_genres text[];
   v_cand_genres text[];
   v_verified boolean;
-  v_department text;
+  v_course text;
   v_level text;
   v_skills text[];
   v_prompt_key text;
@@ -1113,9 +1116,9 @@ begin
     from public.profiles p
    where p.id = v_me;
 
-  select p.genres, (p.oau_verified_at is not null), p.department, p.level,
+  select p.genres, (p.oau_verified_at is not null), p.course, p.level,
          p.music_skills, p.prompt_key, p.prompt_answer
-    into v_cand_genres, v_verified, v_department, v_level,
+    into v_cand_genres, v_verified, v_course, v_level,
          v_skills, v_prompt_key, v_prompt_answer
     from public.profiles p
    where p.id = v_candidate;
@@ -1191,7 +1194,7 @@ begin
        order by g
     ),
     v_verified,
-    v_department,
+    v_course,
     v_level,
     v_skills,
     v_prompt_key,
@@ -1200,7 +1203,7 @@ end;
 $$;
 
 comment on function public.match_detail(uuid) is
-  'The photos (Everyone only, slot order), the shared artists, songs and genres, and the profile fields (verified, department, level, music_skills, prompt_key, prompt_answer) behind one of the caller''s match offers. Never returns the candidate''s id; the photo paths carry it inside the path (accepted, docs/SECURITY.md). Not the caller''s offer, no such offer, or a blocked pair: P0047. Already decided: P0048. 0030: never lists a suspended artist among the artists you both follow. 0037: the profile fields.';
+  'The photos (Everyone only, slot order), the shared artists, songs and genres, and the profile fields (verified, course, level, music_skills, prompt_key, prompt_answer) behind one of the caller''s match offers. Never returns the candidate''s id; the photo paths carry it inside the path (accepted, docs/SECURITY.md). Not the caller''s offer, no such offer, or a blocked pair: P0047. Already decided: P0048. 0030: never lists a suspended artist among the artists you both follow. 0037: the profile fields.';
 
 revoke all on function public.match_detail(uuid) from public;
 revoke all on function public.match_detail(uuid) from anon;
@@ -1217,7 +1220,7 @@ returns table (
   instagram text,
   connected_at timestamptz,
   verified boolean,
-  department text,
+  course text,
   level text,
   music_skills text[],
   prompt_key text,
@@ -1254,7 +1257,7 @@ begin
     p.instagram,
     greatest(mine.created_at, theirs.created_at),
     (p.oau_verified_at is not null),
-    p.department,
+    p.course,
     p.level,
     p.music_skills,
     p.prompt_key,
@@ -1279,7 +1282,7 @@ end;
 $$;
 
 comment on function public.my_connections() is
-  'The caller''s mutual matches, with handles. Keyed by match_decisions.id because an offer id dies with the 24-hour cache. Returns no profile ids. Excludes any pair that has ever had a block, so a severed connection never returns (0029). 0037: also verified, department, level, music_skills, prompt_key and prompt_answer.';
+  'The caller''s mutual matches, with handles. Keyed by match_decisions.id because an offer id dies with the 24-hour cache. Returns no profile ids. Excludes any pair that has ever had a block, so a severed connection never returns (0029). 0037: also verified, course, level, music_skills, prompt_key and prompt_answer.';
 
 revoke all on function public.my_connections() from public;
 revoke all on function public.my_connections() from anon;
@@ -1328,7 +1331,7 @@ begin
         -- 0037. The date the OAU check passed, and nothing about HOW: never the
         -- student email and never its hash, which are not in this function's reach.
         'oau_verified_at', p.oau_verified_at,
-        'department', p.department,
+        'course', p.course,
         'level', p.level,
         'music_skills', to_jsonb(p.music_skills),
         'prompt_key', p.prompt_key,
@@ -1606,7 +1609,7 @@ end;
 $$;
 
 comment on function public.export_my_data() is
-  'Members only. The caller''s own rows as one JSON value. Other people appear only as a display name (connections, blocks), never an id, email, handle or photo; decisions carry no identity; reports carry the reason only. Takes no argument. 0037: the profile section also holds oau_verified_at, department, level, music_skills, prompt_key and prompt_answer, and never the student email or its hash.';
+  'Members only. The caller''s own rows as one JSON value. Other people appear only as a display name (connections, blocks), never an id, email, handle or photo; decisions carry no identity; reports carry the reason only. Takes no argument. 0037: the profile section also holds oau_verified_at, course, level, music_skills, prompt_key and prompt_answer, and never the student email or its hash.';
 
 revoke all on function public.export_my_data() from public;
 revoke all on function public.export_my_data() from anon;

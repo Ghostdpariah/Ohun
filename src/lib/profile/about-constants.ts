@@ -6,7 +6,7 @@
  *   music_skills   profiles_music_skills_known, _max and _distinct
  *   prompt_key     profiles_prompt_key_known (and profiles_prompt_pair: key and answer
  *                  are both set or both null)
- *   department     profiles_department_shape (free text, 1 to 60)
+ *   course         profiles_course_shape (free text, 1 to 60)
  *   prompt_answer  profiles_prompt_answer_shape (1 to 120)
  *
  * Safe to import from client components: no secrets, no server-only deps. A file that
@@ -75,8 +75,8 @@ export function isPromptKey(value: unknown): value is PromptKey {
   );
 }
 
-/** Mirrors profiles_department_shape. */
-export const MAX_DEPARTMENT = 60;
+/** Mirrors profiles_course_shape. */
+export const MAX_COURSE = 60;
 
 /** Mirrors profiles_prompt_answer_shape. */
 export const MAX_PROMPT_ANSWER = 120;
