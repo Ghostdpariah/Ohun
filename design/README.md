@@ -37,6 +37,13 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 | suspended-*.html | The suspended screen: the fact only, no reason, reply to the email, Sign out |
 | admin-reports-*.html | /admin/reports: Open and Closed, grouped by item with a count and the reporters' words but never the reporters; Suspend, Take down and Dismiss; the "this report is about you" refusal; and an admin-only Reverse takedown |
 | settings-*.html | Appearance toggle, privacy rows, terms, sign out |
+| matches-rich-*.html | The richer match card, which REPLACES matches-*.html once built: a "Get OAU verified" banner above the card, the OAU verified badge beside the name, department and level, music-skill chips, intent chips, the music-only reason |
+| match-expanded-rich-*.html | The richer expanded card, which REPLACES match-expanded-*.html: badge, department and level, "In music" skills, the prompt and the answer, "Here for", what you share |
+| match-mutual-rich-*.html | The richer mutual screen, which REPLACES match-mutual-*.html: a suggested opener built on the device from a shared artist and the other person's skills or prompt (no AI, nothing stored), a Copy button, then WhatsApp, Instagram and "Keep swiping" |
+| profile-about-*.html | "About you", all optional: department (suggestions as you type, any text accepted), level, up to four music skills, one prompt and a 120-character answer with a counter |
+| verify-start-*.html | OAU verification, step 1: what it gives you and the student email box. The copy ("Show you're really at OAU") is stronger than the check proves and is to be reviewed against docs/DECISIONS.md, "OAU verification" |
+| verify-code-*.html | Step 2: the six-digit code, the masked address, "Check Spam or Junk", Send a new code, Use a different email |
+| verify-done-*.html | Verified: the badge on the member's own card and a link to Matches |
 
 ## Behavior notes
 - Matches: swipe right or tap ✓ to connect, swipe left or tap ✗ to pass. A pass is silent: nobody is told. Handles show only on a mutual hi (match-mutual) and afterwards in Connections. An ambient music band sits at the top of the screen; see docs/DECISIONS.md, Matching, for how it behaves.
