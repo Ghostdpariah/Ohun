@@ -77,6 +77,8 @@ Use a member, an artist, a manager and an admin account (two members, so one can
 
 ## 8a. The five-student test, through a Vercel shareable link
 
+[ ] **First, reset the development database** so the five start clean: read `docs/queries/reset-for-testers.sql`, then run its three parts one at a time in the DEVELOPMENT project's SQL editor (preview, the reset, the check), and empty the three storage buckets with the dashboard steps at the bottom of that file. It keeps only your admin account, as a fresh tester, plus the limits, the campaign links and the schema. **Done when:** Part 3 shows one account and one profile and the three storage rows read 0.
+
 [ ] Create a campaign link at `/admin/links` (on the development database: these five are test members, and their accounts will not carry over to production). Then give five students access to the protected site with a Vercel **shareable link**: in the Vercel dashboard, the project, Deployments, the current production deployment, **Share**, **Anyone with the link**. Send each student the shareable link and the campaign link, and ask each to sign up on their own phone and use it for a few days.
 Three things to know, from Vercel's docs and the way sign-in works: a **Hobby account may create only one shareable link in total**; the link is tied to a deployment, so check it still works after the next deploy [not confirmed: if it stops, make a fresh one]; and the **email sign-in link opens in a browser that must already have used the shareable link**, or it stops at Vercel's login. Tell students to open their email link in the same browser (Safari or Chrome) they used for the shareable link.
 **Done when:** five students have signed in on their own phones and each has told you what worked and what did not.
