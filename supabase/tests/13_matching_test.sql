@@ -66,7 +66,7 @@ create temp table _tap (n serial, line text);
 
 set search_path = public, extensions;
 
-select plan(39);
+select plan(41);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -506,6 +506,14 @@ select public._probe_value('intents_meet_someone_shown', $sql$
    where m.display_name = 'T13 Cand One'
 $sql$);
 
+-- 0037: the card carries six more columns. A candidate who is not verified and has
+-- filled in nothing reads false and empty (concat_ws skips the nulls).
+select public._probe_value('new_cols_unverified', $sql$
+  select concat_ws('|', m.verified::text, m.department, m.level, m.music_skills::text, m.prompt_key, m.prompt_answer)
+    from public.my_matches() m
+   where m.display_name = 'T13 Cand One'
+$sql$);
+
 -- ---------------------------------------------------------------------------
 -- The cache itself, read as the owner.
 -- ---------------------------------------------------------------------------
@@ -855,6 +863,20 @@ select is(
   (select outcome from public._role_probe where case_name = 'intents_meet_someone_shown'),
   'true',
   'meet_someone is shown to a viewer who chose it too'
+);
+
+insert into _tap (line)
+select is(
+  (select outcome from public._role_probe where case_name = 'new_cols_unverified'),
+  'false|{}',
+  '0037: an unverified candidate with nothing filled in reads verified false and an empty skills list'
+);
+
+insert into _tap (line)
+select is(
+  pg_get_function_result('public.my_matches()'::regprocedure),
+  'TABLE(offer_id uuid, rank integer, display_name text, photo_path text, reason text, genres text[], intents text[], verified boolean, department text, level text, music_skills text[], prompt_key text, prompt_answer text)',
+  '0037: my_matches also returns verified, department, level, music_skills, prompt_key and prompt_answer'
 );
 
 insert into _tap (line)
