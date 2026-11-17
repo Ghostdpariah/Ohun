@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   setAdminRole,
+  setManagerNotifications,
   setManagerRole,
   type RoleChange,
 } from "@/lib/artists/admin";
@@ -177,4 +178,48 @@ export async function changeRole(
   };
 
   return { status: "saved", message: sentence[role] };
+}
+
+/**
+ * The on/off switch for the application and report emails (0035), one per person.
+ *
+ * The row's form sends the state the switch should END UP in, so a double tap sends
+ * the same value twice instead of flipping it back. set_manager_notifications() is
+ * the authority: admins only (admin_only), the target must hold a role (not_on_team),
+ * and turning on or off twice is fine. This action checks the shape for the sentence
+ * and nothing more, like changeRole().
+ */
+export async function changeNotifications(
+  _previous: TeamState,
+  formData: FormData,
+): Promise<TeamState> {
+  const email = String(formData.get(TEAM_FIELDS.email) ?? "").trim();
+
+  if (email.length < 3 || email.length > 254 || !EMAIL.test(email)) {
+    return refuse("invalid_email");
+  }
+
+  const wanted = formData.get(TEAM_FIELDS.notifications);
+
+  if (wanted !== "on" && wanted !== "off") return refuse("unknown");
+
+  const step = await setManagerNotifications(email, wanted === "on");
+
+  const refusal = failed(step as Step);
+  if (refusal) {
+    revalidatePath(PATH);
+    return refusal;
+  }
+
+  revalidatePath(PATH);
+
+  const who = step.status === "ok" ? step.data?.display_name : null;
+
+  return {
+    status: "saved",
+    message:
+      wanted === "on"
+        ? `${who ?? "They"} will get the emails.`
+        : `${who ?? "They"} will not get the emails.`,
+  };
 }

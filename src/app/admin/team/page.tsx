@@ -5,6 +5,8 @@ import { DatabaseError } from "@/components/database-error";
 import { TeamRow } from "@/components/admin/team-row";
 import { getMyEmail, listManagers } from "@/lib/artists/admin";
 import { cachedMyRoles } from "@/lib/artists/applications";
+import { noticeRecipients, type NoticeRecipients } from "@/lib/email/recipients";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Team",
@@ -33,6 +35,31 @@ export const metadata: Metadata = {
  * raises admin_only in Postgres, and set_admin() refuses any change that would
  * leave the campus with no admin at all.
  */
+/**
+ * One line that says whether the application and report emails will reach people, so
+ * a missing or wrong key shows up here and not as an email that never came.
+ * Counts only: the addresses are on the rows below.
+ */
+function noticeLine(notice: NoticeRecipients): string {
+  if (notice.source === "team") {
+    const n = notice.to.length;
+
+    return `${n} ${n === 1 ? "person gets" : "people get"} an email when an artist applies or something is reported. Switch people on or off on their row.`;
+  }
+
+  if (notice.why === "key_missing") {
+    return "Emails about new applications and reports are not set up for everyone yet (the notification key is missing), so they go to one fallback address.";
+  }
+
+  if (notice.why === "call_failed") {
+    return "Emails about new applications and reports could not read the team list (the notification key may not match the database), so they go to one fallback address.";
+  }
+
+  return notice.source === "fallback"
+    ? "Nobody is switched on, so emails about new applications and reports go to one fallback address."
+    : "Nobody is switched on and there is no fallback address, so nobody is emailed about new applications or reports.";
+}
+
 export default async function TeamPage() {
   // Awaited alone: nothing on this screen should be fetched for somebody who
   // may not be allowed to see any of it — least of all a list of addresses.
@@ -54,7 +81,13 @@ export default async function TeamPage() {
     );
   }
 
-  const [team, myEmail] = await Promise.all([listManagers(), getMyEmail()]);
+  const supabase = await createClient();
+
+  const [team, myEmail, notice] = await Promise.all([
+    listManagers(),
+    getMyEmail(),
+    noticeRecipients(supabase),
+  ]);
 
   // The roster IS the screen: without it there is nobody to change and no way
   // to tell whether you are the last admin. A failure takes the page down with
@@ -97,7 +130,14 @@ export default async function TeamPage() {
         ))
       )}
 
-      <p className="mt-4 text-xs leading-[1.5] text-muted">
+      <p
+        role="status"
+        className="mt-4 text-xs leading-[1.5] text-muted"
+      >
+        {noticeLine(notice)}
+      </p>
+
+      <p className="mt-2 text-xs leading-[1.5] text-muted">
         Choosing Member takes somebody off this list. They stay a member of
         Ohun, with no admin access.
       </p>

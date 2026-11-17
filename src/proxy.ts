@@ -26,6 +26,8 @@ const PUBLIC_PREFIXES = [
   "/terms",
   "/privacy",
   "/unavailable",
+  // Where somebody lands after deleting their account: they have no session by then.
+  "/account-deleted",
   // Metadata a signed-out request has to reach: the link-preview pictures (a
   // crawler has no session) and the web app manifest (a phone installing the app
   // reads it first). robots.txt, sitemap.xml, the icons and favicon are static

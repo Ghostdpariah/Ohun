@@ -5,7 +5,15 @@ import { signOut } from "@/app/settings/actions";
 import { ReportProblemRow } from "@/components/settings/report-problem-row";
 import { cachedMyRoles } from "@/lib/artists/applications";
 
-type Row = { label: string; value?: string; href?: string };
+type Row = {
+  label: string;
+  value?: string;
+  href?: string;
+  /** A file download, not a page: a plain anchor, so nothing prefetches it. */
+  download?: boolean;
+  /** The row that cannot be undone, in the danger colour like Sign out. */
+  danger?: boolean;
+};
 
 // Both were inert placeholders until /terms and /privacy existed.
 const ABOUT_ROWS: Row[] = [
@@ -13,7 +21,7 @@ const ABOUT_ROWS: Row[] = [
   { label: "Privacy policy", href: "/privacy" },
 ];
 
-function SettingsRow({ label, value, href }: Row) {
+function SettingsRow({ label, value, href, download, danger }: Row) {
   const body = (
     <>
       <span className="flex-1">{label}</span>
@@ -24,8 +32,18 @@ function SettingsRow({ label, value, href }: Row) {
     </>
   );
 
-  const className =
-    "flex h-14 w-full items-center gap-2 border-b border-border text-left text-[15px] font-bold";
+  const className = [
+    "flex h-14 w-full items-center gap-2 border-b border-border text-left text-[15px] font-bold",
+    danger ? "text-danger" : "",
+  ].join(" ");
+
+  if (href && download) {
+    return (
+      <a href={href} download className={className}>
+        {body}
+      </a>
+    );
+  }
 
   // Rows with a destination are links; the rest stay inert placeholders.
   if (href) {
@@ -100,6 +118,18 @@ export default async function SettingsPage() {
     { label: "Blocked people", href: "/settings/blocked" },
   ];
 
+  // The two rows that are about the member's own data. Both are members-only (Settings
+  // is, and so are the function behind each: export_my_data() and delete_my_account()).
+  const dataRows: Row[] = [
+    {
+      label: "Download my data",
+      value: "JSON file",
+      href: "/api/me/export",
+      download: true,
+    },
+    { label: "Delete my account", href: "/settings/delete-account", danger: true },
+  ];
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
       <header className="flex h-[72px] items-center gap-3 pt-3">
@@ -165,6 +195,11 @@ export default async function SettingsPage() {
 
       <h2 className="mb-1 mt-7 text-lg font-extrabold">Privacy and safety</h2>
       {privacyRows.map((row) => (
+        <SettingsRow key={row.label} {...row} />
+      ))}
+
+      <h2 className="mb-1 mt-7 text-lg font-extrabold">Your data</h2>
+      {dataRows.map((row) => (
         <SettingsRow key={row.label} {...row} />
       ))}
 

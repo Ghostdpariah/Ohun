@@ -37,6 +37,10 @@ export default function SuspendedPage() {
         think this is a mistake.
       </p>
 
+      <p className="mt-3 text-[15px] leading-[1.5] text-muted">
+        To request account deletion, reply to the suspension email.
+      </p>
+
       <form action={signOut} className="mt-8">
         <button
           type="submit"

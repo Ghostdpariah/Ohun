@@ -181,7 +181,8 @@ If the project already exists from the preview setup, use it.
 | `RATE_LIMIT_PEPPER` | a new one: run `openssl rand -hex 32` and paste the output. Never reuse development's | Secret |
 | `RESEND_API_KEY` | the `ohun-production` key (step 6) | Secret |
 | `EMAIL_FROM` | the sender address chosen in "Decide first" | plain |
-| `APPLICATIONS_NOTIFY_EMAIL` | the contact mailbox chosen in "Decide first" | plain |
+| `APPLICATIONS_NOTIFY_EMAIL` | the contact mailbox chosen in "Decide first". Since 0035 it is the fallback for the application and report emails and the reply-to on the owner emails | plain |
+| `NOTIFY_RECIPIENTS_KEY` | a new one: run `openssl rand -hex 32` and paste the output. Then store its SHA-256 hash in the production database (docs/PRE-BETA.md, 6f). Never reuse development's | Secret |
 | `NEXT_PUBLIC_SENTRY_DSN` | optional: the Sentry project's DSN (docs/sentry.md). Leave it out and no error monitoring loads | plain |
 
 4. **Settings, Domains:** already done for `ohun.ng` (with `www.ohun.ng` redirecting to it). For any other host, add it, do the DNS records Vercel shows in step 10, then come back and wait for the green tick.

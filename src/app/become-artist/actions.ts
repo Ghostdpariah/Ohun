@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { logServerError } from "@/lib/log";
 import { applicationNoticeEmail } from "@/lib/email/templates";
-import { sendEmail } from "@/lib/email/send";
-import { applicationsNotifyEmail, siteUrl } from "@/lib/env";
+import { noticeRecipients, sendNotice } from "@/lib/email/recipients";
+import { siteUrl } from "@/lib/env";
 import { referralMessage } from "@/lib/referrals/messages";
 import { CONTROL_CHARS } from "@/lib/referrals/constants";
 import { APPLY_FIELDS, MAX_ARTIST_NAME } from "@/lib/artists/constants";
@@ -36,14 +36,20 @@ import { APPLY_FIELDS, MAX_ARTIST_NAME } from "@/lib/artists/constants";
  * that, report on it, or slow it down past one request — so every outcome
  * returns void: no address configured, a refusal from Resend, an unset
  * NEXT_PUBLIC_SITE_URL in production. sendEmail() logs its own failures and
- * never throws; the catch is for siteUrl(), which throws by design.
+ * never throws; the catch is for siteUrl(), which throws by design. The people told
+ * are every manager and admin who is switched on (0035), else the fallback address
+ * (src/lib/email/recipients.ts); they get one email each.
  *
  * The applicant is never told whether this went. It is not their message and
  * a bounced notification is not their problem.
  */
-async function notifyQueue(artistName: string): Promise<void> {
-  const to = applicationsNotifyEmail();
-  if (!to) return;
+async function notifyQueue(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  artistName: string,
+): Promise<void> {
+  // Never throws: every failure inside is a fallback to the single address.
+  const { to } = await noticeRecipients(supabase);
+  if (to.length === 0) return;
 
   try {
     const message = applicationNoticeEmail(
@@ -51,7 +57,7 @@ async function notifyQueue(artistName: string): Promise<void> {
       `${siteUrl()}/admin/artist-requests`,
     );
 
-    await sendEmail(to, message.subject, message.text);
+    await sendNotice(to, message.subject, message.text);
   } catch {
     logServerError("applications:notify_arrival", {
       code: "unsent",
@@ -137,7 +143,7 @@ export async function applyToBeArtist(
 
   // After the write, and it cannot undo one. A queue nobody is told about is
   // a queue that waits until somebody thinks to look at it.
-  await notifyQueue(name);
+  await notifyQueue(supabase, name);
 
   /*
     No redirect. The page re-reads my_artist_application() and renders the

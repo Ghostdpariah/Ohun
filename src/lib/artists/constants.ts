@@ -71,6 +71,8 @@ export function isDecisionOutcome(value: unknown): value is DecisionOutcome {
 
 export const TEAM_FIELDS = {
   email: "email",
+  /** The notification switch's NEW state: "on" or "off". Sent by the row's own form. */
+  notifications: "notifications",
   /** The role the person should END UP with: member, manager or admin. */
   role: "role",
   /**
@@ -177,4 +179,10 @@ export type TeamMember = {
   email: string;
   is_manager: boolean;
   is_admin: boolean;
+  /**
+   * Whether they get the application and report emails (0035). Optional so the
+   * roster still draws against a database that has not had 0035 applied: list_managers()
+   * then has no such column, and the row simply shows no switch.
+   */
+  notifications?: boolean;
 };

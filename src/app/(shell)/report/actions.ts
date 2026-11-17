@@ -1,9 +1,9 @@
 "use server";
 
 import { after } from "next/server";
-import { sendEmail } from "@/lib/email/send";
+import { noticeRecipients, sendNotice } from "@/lib/email/recipients";
 import { reportNoticeEmail } from "@/lib/email/templates";
-import { applicationsNotifyEmail, siteUrl } from "@/lib/env";
+import { siteUrl } from "@/lib/env";
 import { logServerError } from "@/lib/log";
 import { UUID_PATTERN } from "@/lib/referrals/constants";
 import {
@@ -25,10 +25,11 @@ import { createClient } from "@/lib/supabase/server";
  *
  * block_member() is called straight from the browser: the answer is small and a
  * tap on it should not queue behind anything. A report has a second job that
- * cannot live in the browser, which is the email to APPLICATIONS_NOTIFY_EMAIL.
- * A server action that sent that email on request from a client would be a way
- * for anybody to mail the team, so the email is sent HERE, after this action has
- * filed the report itself, and only on success.
+ * cannot live in the browser, which is the email to the team (every manager and
+ * admin who is switched on, else APPLICATIONS_NOTIFY_EMAIL: src/lib/email/
+ * recipients.ts). A server action that sent that email on request from a client
+ * would be a way for anybody to mail the team, so the email is sent HERE, after
+ * this action has filed the report itself, and only on success.
  *
  * ---- what it checks, and what it leaves to the database -------------------
  *
@@ -44,7 +45,10 @@ import { createClient } from "@/lib/supabase/server";
  * Sent with after(), once the response has gone: a slow mail API must not hold a
  * sheet open on somebody's phone, and the report is already written whatever the
  * email does. It names the kind and the reason and links the queue. It never
- * says who reported and never repeats what they wrote. A repeat report of the
+ * says who reported and never repeats what they wrote. The recipients are read
+ * BEFORE after() runs, in this request, while the member's session is in hand (one
+ * extra call, and it never throws or delays the answer past that); the sending is
+ * what waits for after(). A repeat report of the
  * same item by the same member returns the first report (0030), and this cannot
  * tell the difference, so it sends again; docs/DECISIONS.md rules out rate limits
  * on reports for the beta and docs/POST_BETA.md carries the cost.
@@ -112,8 +116,10 @@ export async function submitReport(
     return { status: "invalid", field: "details" };
   }
 
+  let supabase: Awaited<ReturnType<typeof createClient>>;
+
   try {
-    const supabase = await createClient();
+    supabase = await createClient();
 
     const { error } = await supabase.rpc("file_report", {
       p_source: input.source,
@@ -136,9 +142,9 @@ export async function submitReport(
     return { status: "error" };
   }
 
-  const notify = applicationsNotifyEmail();
+  const recipients = await noticeRecipients(supabase);
 
-  if (notify) {
+  if (recipients.to.length > 0) {
     const label = reasonLabel(kind, input.reason);
 
     after(async () => {
@@ -149,7 +155,7 @@ export async function submitReport(
           `${siteUrl()}${REPORTS_PATH}`,
         );
 
-        await sendEmail(notify, message.subject, message.text);
+        await sendNotice(recipients.to, message.subject, message.text);
       } catch {
         // siteUrl() throws by design when it is unset in production. The report
         // is filed either way; the queue is where it will be found.

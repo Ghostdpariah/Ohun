@@ -99,20 +99,32 @@ export function isEmailConfigured(): boolean {
 }
 
 /**
- * Where to tell somebody an artist application has arrived.
+ * The FALLBACK address for the emails a person at the team should see: a new
+ * artist application and a new report, and the reply-to on the owner emails.
  *
- * One address, not "every manager": list_managers() is admin-only, and the
- * action that would send this runs as the APPLICANT, who cannot read it. For
- * a two-person team a fixed address is the honest shape anyway — the queue at
- * /admin/artist-requests is the real list, and this is only the nudge towards
- * it.
+ * Since migration 0035 those two arrival emails go to every manager and admin who
+ * has not been switched off (src/lib/email/recipients.ts). This address is used for
+ * them only when that list is empty or cannot be read, so an arrival is never
+ * silently unannounced. The owner emails (takedown, suspension, reversal) are
+ * unchanged: they still set it as the reply-to, so an owner who writes back
+ * reaches a person.
  *
- * Null when unset, and the caller then sends nothing. An application that
- * arrives with no address configured is still filed; nobody is told, which is
- * exactly what happens today without this.
+ * Null when unset, and the caller then sends nothing.
  */
 export function applicationsNotifyEmail(): string | null {
   return process.env.APPLICATIONS_NOTIFY_EMAIL || null;
+}
+
+/**
+ * The key notification_recipients() (0035) answers to. Server-only, never
+ * NEXT_PUBLIC_: it is what stops an ordinary member from reading every manager's
+ * address with the public anon key. The database stores only its SHA-256 hash.
+ *
+ * Null when unset, and the arrival emails then use the fallback address. It is
+ * never logged and never returned to a browser.
+ */
+export function notifyRecipientsKey(): string | null {
+  return process.env.NOTIFY_RECIPIENTS_KEY || null;
 }
 
 /**

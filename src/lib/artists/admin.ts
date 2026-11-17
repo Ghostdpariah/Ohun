@@ -165,3 +165,28 @@ export async function setAdminRole(
 
   return { status: "ok", data: ((data ?? []) as RoleChange[])[0] ?? null };
 }
+
+/** What set_manager_notifications() returns (0035): a name and the new state. */
+export type NotificationChange = {
+  display_name: string;
+  notifications: boolean;
+};
+
+export async function setManagerNotifications(
+  email: string,
+  enabled: boolean,
+): Promise<Result<NotificationChange | null>> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.rpc("set_manager_notifications", {
+    p_email: email,
+    p_enabled: enabled,
+  });
+
+  if (error) return fail("set_manager_notifications", error);
+
+  return {
+    status: "ok",
+    data: ((data ?? []) as NotificationChange[])[0] ?? null,
+  };
+}

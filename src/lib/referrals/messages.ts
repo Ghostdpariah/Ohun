@@ -149,6 +149,26 @@ export const REFERRAL_ERRORS = {
     body: "That does not look like an email address.",
   },
 
+  // ---- 0035 and 0036, notification switches and account deletion ----------
+  not_on_team: {
+    title: "They do not have a role",
+    body: "Only managers and admins get these emails. Give them a role first, then come back to this switch.",
+  },
+  // Never shown to a member: the arrival emails fall back to the single address.
+  // It is here so the Team page's switch has words if the key is ever the problem.
+  notify_key_invalid: {
+    title: "Notification emails are not set up",
+    body: "The key the app uses to find the recipients is missing or does not match. Until it is fixed, those emails go to the fallback address.",
+  },
+  confirmation_required: {
+    title: "Type DELETE to confirm",
+    body: "Type the word DELETE in capitals, exactly, then try again.",
+  },
+  account_under_review: {
+    title: "We cannot delete your account right now",
+    body: "It is under review. To ask for it to be deleted, reply to our email or send a note through Settings, Report a problem, and an admin will handle it.",
+  },
+
   // ---- 0019 ---------------------------------------------------------------
   settings_missing: {
     title: "Ohun is temporarily unavailable",

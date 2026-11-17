@@ -65,6 +65,23 @@ Use a member, an artist, a manager and an admin account (two members, so one can
 - [ ] **6e. Report a problem:** in Settings, send one with a short message, from a page you reached from somewhere else.
   **Done when:** the email arrives at `APPLICATIONS_NOTIFY_EMAIL` with your display name, the page you came from, the time in Lagos, your browser and the app version, and the sheet said "Sent, thank you".
 
+- [ ] **6f. Notification recipients (migration 0035) and the key.** Review `supabase/migrations/0035_notification_recipients.sql`, apply it (`pbcopy < supabase/migrations/0035_notification_recipients.sql`, a new SQL editor tab, Run), then run test 22 (`(echo "begin;"; cat supabase/tests/22_notification_recipients_test.sql) | pbcopy`, "Run without RLS", 35 lines starting `ok`). Then, in this order:
+  1. Make the key: run `openssl rand -hex 32` in the terminal and copy the 64 characters it prints.
+  2. Put it in `.env.local` as a new line `NOTIFY_RECIPIENTS_KEY=` followed by the key, no quotes, and restart `npm run dev`.
+  3. Make its hash: run `printf %s 'PASTE-THE-KEY-HERE' | shasum -a 256`. The first 64 characters printed are the hash. Do not copy the dash.
+  4. In the SQL editor (a new tab) run `insert into private.notify_key (key_hash) values ('PASTE-THE-64-HASH-CHARACTERS') on conflict (singleton) do update set key_hash = excluded.key_hash, updated_at = now();`
+  5. In Vercel, Settings, Environments, Production (and Preview if you use it): add `NOTIFY_RECIPIENTS_KEY` with the same key as a **Secret**, then Redeploy. (Not the hash: the key.)
+  6. Open `/admin/team` as an admin. The line under the roster should say how many people get the email. If it says the key is missing or may not match, step 2, 4 or 5 is wrong; the emails keep going to `APPLICATIONS_NOTIFY_EMAIL` meanwhile.
+  7. File a test report from a second account and check that everybody switched on got one email each and that somebody you switched off did not.
+  **Done when:** step 6 shows the number you expect and step 7 matches the switches.
+- [ ] **6g. Download my data and Delete my account (migration 0036).** First run this read-only query once and send me the result (docs: the header of 0036): `select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'storage.objects'::regclass and contype = 'f';`. Review and apply `0036_export_and_delete_account.sql`, then run test 23 (99 lines starting `ok`). Then in the browser:
+  1. As a member with some data: Settings, Your data, Download my data. A file `ohun-my-data-<date>.json` arrives. Open it: your own name, email and handles; no other person's email or handle; connections and blocks as names only.
+  2. With a throwaway member (made through an invite link): Delete my account, type DELETE, delete. It lands on "Your account has been deleted". Opening the invite link again starts a fresh member.
+  3. With a throwaway ARTIST that has a track and a cover: delete it, then in the Supabase dashboard, Storage, `audio`, `covers` and `avatars` show no folder named after that user.
+  4. As the only admin: the delete is refused with "You are the only admin".
+  5. As a member with an OPEN report about them (file one from a second account): refused with "We cannot delete your account right now". Dismiss the report as a manager and it goes through.
+  **Done when:** all five do exactly that.
+
 ## 7. Check the cron job ran
 
 [ ] In the development SQL editor: `select j.jobname, d.status, d.start_time from cron.job_run_details d join cron.job j using (jobid) order by d.start_time desc limit 5;` (A free project that was idle may have been paused, which means no run.)

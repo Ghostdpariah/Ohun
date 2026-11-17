@@ -1,7 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { changeRole, type TeamState } from "@/app/admin/team/actions";
+import {
+  changeNotifications,
+  changeRole,
+  type TeamState,
+} from "@/app/admin/team/actions";
 import {
   TEAM_FIELDS,
   TEAM_ROLES,
@@ -38,6 +42,14 @@ const INITIAL: TeamState = { status: "idle" };
  * Choosing Member takes the person off this list, because list_managers()
  * returns people who hold a role. They stay a member of Ohun; the roster being
  * shorter is the confirmation, as it was when the last role was switched off.
+ *
+ * ---- the notification switch (0035) ------------------------------------------
+ *
+ * A second, separate form: whether this person gets an email when an artist applies
+ * or something is reported. It sends the state it should END UP in, so a double tap
+ * cannot flip it back. It is drawn only when the roster carries the column, so the
+ * page still works against a database that has not had 0035 applied. Only an admin
+ * reaches this screen; the function behind it is admin-only regardless.
  */
 export function TeamRow({
   member,
@@ -53,6 +65,10 @@ export function TeamRow({
   isYou: boolean;
 }) {
   const [state, formAction, pending] = useActionState(changeRole, INITIAL);
+  const [notifyState, notifyAction, notifyPending] = useActionState(
+    changeNotifications,
+    INITIAL,
+  );
 
   /**
    * The role waiting for a confirmation, tied to the state it was asked in. When
@@ -176,6 +192,74 @@ export function TeamRow({
           </div>
         ) : null}
       </form>
+
+      {member.notifications !== undefined ? (
+        <form
+          action={notifyAction}
+          className="mt-3 flex items-center gap-3 border-t border-border pt-3"
+        >
+          <input type="hidden" name={TEAM_FIELDS.email} value={member.email} />
+          {/* The state the switch should END UP in. */}
+          <input
+            type="hidden"
+            name={TEAM_FIELDS.notifications}
+            value={member.notifications ? "off" : "on"}
+          />
+
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold">Emails about new work</p>
+            <p className="mt-0.5 text-[12px] leading-[1.4] text-muted">
+              When an artist applies or something is reported.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            role="switch"
+            aria-checked={member.notifications}
+            aria-label={`Application and report emails for ${member.display_name}`}
+            disabled={notifyPending}
+            className="flex h-11 w-[60px] shrink-0 items-center justify-center disabled:opacity-60"
+          >
+            <span
+              aria-hidden="true"
+              className={[
+                "relative h-7 w-12 rounded-full transition-colors",
+                member.notifications ? "bg-accent-fill" : "bg-surface-3",
+              ].join(" ")}
+            >
+              <span
+                className={[
+                  "absolute top-1 size-5 rounded-full transition-all",
+                  member.notifications
+                    ? "left-6 bg-on-accent"
+                    : "left-1 bg-muted",
+                ].join(" ")}
+              />
+            </span>
+          </button>
+        </form>
+      ) : null}
+
+      {notifyState.status === "saved" ? (
+        <p role="status" className="mt-1.5 text-[12px] leading-[1.4] text-muted">
+          {notifyState.message}
+        </p>
+      ) : null}
+
+      {notifyState.status === "error" ? (
+        <div
+          role="alert"
+          className="mt-2 rounded-input border border-danger px-3 py-2"
+        >
+          <p className="text-[12px] font-bold text-danger">
+            {notifyState.title}
+          </p>
+          <p className="mt-0.5 text-[12px] leading-[1.4] text-danger">
+            {notifyState.message}
+          </p>
+        </div>
+      ) : null}
 
       {state.status === "saved" ? (
         <p role="status" className="mt-1.5 text-[12px] leading-[1.4] text-muted">
