@@ -89,6 +89,14 @@ export function LinkRow({
             {link.joins} joined · {link.active_7d} active this week
           </p>
 
+          {/* A campaign link has no owner, so only a member or an artist is
+              kept from inviting anyone when theirs is off. */}
+          {!link.active && link.kind !== "campaign" ? (
+            <p className="mt-1 text-[13px] leading-[1.45] text-muted">
+              This person can&rsquo;t invite anyone while it&rsquo;s off.
+            </p>
+          ) : null}
+
           {displayUrl ? (
             <p className="mt-1 break-all text-xs text-muted">{displayUrl}</p>
           ) : null}
