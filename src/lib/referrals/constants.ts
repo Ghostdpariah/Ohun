@@ -247,6 +247,15 @@ export function joinUrlForDisplay(slug: string): string {
   return joinUrl(slug).replace(/^https?:\/\//, "");
 }
 
+/**
+ * What a shared link says. The personal one is for a link that is a PERSON's
+ * (a member's, an artist's); the neutral one is for a campaign link, which has no
+ * person behind it. The URL follows after a space, in the WhatsApp message and in
+ * the share sheet alike.
+ */
+export const SHARE_MESSAGE_PERSONAL = "Join me on Ohun, music-first, for OAU:";
+export const SHARE_MESSAGE_NEUTRAL = "Join Ohun, music-first, for OAU:";
+
 /** wa.me carries the message as a query parameter; it must be encoded. */
 export function whatsAppShareUrl(slug: string, message: string): string {
   const text = `${message} ${joinUrl(slug)}`;

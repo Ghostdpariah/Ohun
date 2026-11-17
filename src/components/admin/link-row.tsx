@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ShareControls } from "@/components/share/share-controls";
 import {
   changeCap,
   toggleActive,
@@ -33,6 +34,10 @@ export function LinkRow({
   link,
   displayUrl,
   changedOn,
+  shareUrl,
+  whatsAppUrl,
+  shareText,
+  signupsPaused,
 }: {
   link: AdminLinkRow;
   /**
@@ -50,6 +55,14 @@ export function LinkRow({
    * risking.
    */
   changedOn: string | null;
+  /** The full https address: what Copy copies and the share sheet sends. */
+  shareUrl: string;
+  /** wa.me with the message and the address in it. */
+  whatsAppUrl: string;
+  /** The message without the address, for the share sheet. */
+  shareText: string;
+  /** True while sign-ups are paused for everybody: every link is dead then. */
+  signupsPaused: boolean;
 }) {
   const [switchState, switchAction, switchPending] = useActionState(
     toggleActive,
@@ -70,6 +83,35 @@ export function LinkRow({
   const percent =
     link.max_joins > 0 ? Math.round((used / link.max_joins) * 100) : 0;
   const full = link.joins >= link.max_joins;
+
+  // Why a link would not take a join right now. Said above the share buttons so
+  // that nobody shares a dead link without knowing; the buttons stay, because a
+  // link that is switched on again in a minute is still the one to send.
+  const deadReasons = [
+    !link.active ? "It is switched off." : null,
+    full ? "All its places are taken." : null,
+    signupsPaused ? "Sign-ups are paused for everybody." : null,
+  ].filter((reason): reason is string => reason !== null);
+
+  const share = (
+    <div className="mt-3">
+      {deadReasons.length > 0 ? (
+        <p className="mb-2 rounded-input border border-danger px-3 py-2 text-[13px] leading-[1.45] text-danger">
+          <span className="font-bold">
+            This link isn&rsquo;t taking joins right now.
+          </span>{" "}
+          {deadReasons.join(" ")}
+        </p>
+      ) : null}
+      <ShareControls
+        url={shareUrl}
+        whatsAppUrl={whatsAppUrl}
+        title={heading}
+        text={shareText}
+        prominent={link.kind === "campaign"}
+      />
+    </div>
+  );
 
   const capInvalid =
     capState.status === "error" && capState.field === ADMIN_FIELDS.maxJoins;
@@ -143,6 +185,9 @@ export function LinkRow({
         </form>
       </div>
 
+      {/* A campaign link exists to be handed out, so its buttons come first. */}
+      {link.kind === "campaign" ? share : null}
+
       <div className="mt-3">
         <div
           role="progressbar"
@@ -204,6 +249,8 @@ export function LinkRow({
 
       <Feedback state={capState} id={`cap-${link.id}-error`} />
       <Feedback state={switchState} />
+
+      {link.kind !== "campaign" ? share : null}
 
       {changedOn ? (
         <p className="mt-2 text-xs text-muted">Last changed {changedOn}.</p>

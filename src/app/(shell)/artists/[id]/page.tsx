@@ -9,7 +9,11 @@ import { QueueSource } from "@/components/player/queue-source";
 import type { PlayerTrack } from "@/components/player/queue";
 import { getArtistPageData } from "@/lib/artists/queries";
 import { getArtistShareSlug } from "@/lib/referrals/queries";
-import { joinUrl } from "@/lib/referrals/constants";
+import {
+  SHARE_MESSAGE_PERSONAL,
+  joinUrl,
+  whatsAppShareUrl,
+} from "@/lib/referrals/constants";
 import { signedAvatarUrl } from "@/lib/profile/photo";
 import { coverPublicUrl } from "@/lib/tracks/storage";
 
@@ -59,10 +63,16 @@ export default async function ArtistPage({
   // only thing treated as a fault — and even then the page renders without the
   // button rather than not at all: Share is one control on a page whose job is
   // playing music. (It was asked above, alongside the page's own data.)
-  const shareUrl =
+  const shareSlug =
     shareResult && shareResult.status === "ok" && shareResult.data
-      ? joinUrl(shareResult.data)
+      ? shareResult.data
       : null;
+  const shareUrl = shareSlug ? joinUrl(shareSlug) : null;
+  // WhatsApp, for a laptop with no share sheet (ArtistActions draws it only
+  // there). The sharer is inviting a friend, so the personal wording.
+  const whatsAppUrl = shareSlug
+    ? whatsAppShareUrl(shareSlug, SHARE_MESSAGE_PERSONAL)
+    : null;
 
   const rows = tracks.map((track) => ({
     id: track.id,
@@ -134,6 +144,7 @@ export default async function ArtistPage({
           artistId={artistId}
           isSelf={isSelf}
           shareUrl={shareUrl}
+          whatsAppUrl={whatsAppUrl}
         />
 
         <h2 className="mt-6 text-lg font-extrabold">Tracks</h2>

@@ -4,14 +4,16 @@ import { ChevronLeft, ShieldCheck } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
 import { LinkPanel } from "@/components/invite/link-panel";
 import { getMyMemberLink } from "@/lib/referrals/queries";
-import { joinUrl, joinUrlForDisplay, whatsAppShareUrl } from "@/lib/referrals/constants";
+import {
+  SHARE_MESSAGE_PERSONAL,
+  joinUrl,
+  joinUrlForDisplay,
+  whatsAppShareUrl,
+} from "@/lib/referrals/constants";
 
 export const metadata: Metadata = {
   title: "Invite friends",
 };
-
-const WHATSAPP_MESSAGE =
-  "I'm on Ohun — campus music, and it matches you with people who like the same stuff. Here's my invite:";
 
 /**
  * /invite — every member's own link.
@@ -49,7 +51,7 @@ export default async function InvitePage() {
           link={link}
           displayUrl={joinUrlForDisplay(link.slug)}
           url={joinUrl(link.slug)}
-          whatsAppUrl={whatsAppShareUrl(link.slug, WHATSAPP_MESSAGE)}
+          whatsAppUrl={whatsAppShareUrl(link.slug, SHARE_MESSAGE_PERSONAL)}
         />
       ) : (
         /*

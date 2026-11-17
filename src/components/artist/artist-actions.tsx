@@ -2,7 +2,10 @@
 
 import { Play } from "lucide-react";
 import { usePlayer } from "@/components/player/player-provider";
-import { ShareIconButton } from "@/components/share/share-controls";
+import {
+  ShareIconButton,
+  WhatsAppIconButton,
+} from "@/components/share/share-controls";
 import type { PlayerTrack } from "@/components/player/queue";
 
 type ArtistActionsProps = {
@@ -19,6 +22,11 @@ type ArtistActionsProps = {
    * that cannot work should not be on the screen.
    */
   shareUrl: string | null;
+  /**
+   * The same link as a wa.me address with the message in it, for a device with
+   * no share sheet. Null exactly when shareUrl is.
+   */
+  whatsAppUrl: string | null;
 };
 
 /**
@@ -37,6 +45,7 @@ export function ArtistActions({
   artistId,
   isSelf,
   shareUrl,
+  whatsAppUrl,
 }: ArtistActionsProps) {
   const { play, setQueue, followedIds, pendingFollowIds, toggleFollow } =
     usePlayer();
@@ -81,6 +90,12 @@ export function ArtistActions({
       {/* Icon-only, and 48px square. Three labelled buttons in this row would
           each fall under the 44px minimum at 390px. */}
       {shareUrl ? <ShareIconButton url={shareUrl} title={label} /> : null}
+
+      {/* Only where there is no share sheet (a laptop): a phone's sheet has
+          WhatsApp in it, and a fourth button would not fit this row. */}
+      {whatsAppUrl ? (
+        <WhatsAppIconButton whatsAppUrl={whatsAppUrl} title={label} />
+      ) : null}
     </div>
   );
 }

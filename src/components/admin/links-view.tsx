@@ -5,7 +5,11 @@ import { NewLinkForm } from "@/components/admin/new-link-form";
 import {
   LINK_KIND_FILTERS,
   LINK_KIND_PLURALS,
+  SHARE_MESSAGE_NEUTRAL,
+  SHARE_MESSAGE_PERSONAL,
+  joinUrl,
   joinUrlForDisplay,
+  whatsAppShareUrl,
   type AdminLinkRow,
   type AppLimits,
   type LinkKind,
@@ -136,6 +140,10 @@ export function LinksView({
             link={link}
             displayUrl={displayUrlFor(link)}
             changedOn={formatChanged(link.updated_at)}
+            shareUrl={joinUrl(link.slug)}
+            whatsAppUrl={whatsAppShareUrl(link.slug, shareMessageFor(link))}
+            shareText={shareMessageFor(link)}
+            signupsPaused={ceilings ? !ceilings.signups_open : false}
           />
         ))
       )}
@@ -149,6 +157,18 @@ export function LinksView({
       </p>
     </AdminFrame>
   );
+}
+
+/**
+ * What a shared link says. A campaign link has no person behind it, so it is
+ * neutral; a member's or an artist's link is a person's, so it reads as an
+ * invitation from whoever is sharing it. The address is built from
+ * NEXT_PUBLIC_SITE_URL and never the request host (joinUrl).
+ */
+function shareMessageFor(link: AdminLinkRow): string {
+  return link.kind === "campaign"
+    ? SHARE_MESSAGE_NEUTRAL
+    : SHARE_MESSAGE_PERSONAL;
 }
 
 /**
