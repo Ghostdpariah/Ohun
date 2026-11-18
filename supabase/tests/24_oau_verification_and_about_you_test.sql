@@ -1416,7 +1416,7 @@ select is(
 
 insert into _tap (line)
 select is(
-  ((select concat_ws('|', (public._xj('v3_export') #>> '{profile,oau_verified_at}') is not null, public._xj('v3_export') #>> '{profile,course}')))::text,
+  ((select concat_ws('|', ((public._xj('v3_export') #>> '{profile,oau_verified_at}') is not null)::text, public._xj('v3_export') #>> '{profile,course}')))::text,
   'true|T24 V3 Course',
   'and holds their own values'
 );
