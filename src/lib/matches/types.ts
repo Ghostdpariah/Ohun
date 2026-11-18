@@ -17,6 +17,17 @@ export type MatchCardData = {
   /** Filtered in the database: meet_someone only when the viewer chose it too. */
   intents: string[];
   genres: string[];
+  /**
+   * The About-you fields and the OAU badge (0037). All optional: null or empty when the
+   * person added nothing, and false/empty for every card until 0037 is applied. Rendered as
+   * text children only, and values this build does not know are dropped by the components.
+   */
+  verified: boolean;
+  course: string | null;
+  level: string | null;
+  musicSkills: string[];
+  promptKey: string | null;
+  promptAnswer: string | null;
 };
 
 export type SharedArtist = {

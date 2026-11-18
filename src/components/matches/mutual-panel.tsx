@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { MessageSquare } from "lucide-react";
 import { HandleLink } from "@/components/matches/handle-link";
+import { OpenerCard } from "@/components/matches/opener-card";
 import {
   HANDLES_HREF_FROM_MATCHES,
   instagramUrl,
@@ -17,6 +18,8 @@ type Props = {
   instagram: string | null;
   /** Whether the viewer has any handle of their own, which changes one line. */
   viewerHasHandles: boolean;
+  /** A suggested first line, built on the device (src/lib/matches/opener.ts), or null. */
+  opener: string | null;
   onKeepSwiping: () => void;
 };
 
@@ -44,6 +47,7 @@ export function MutualPanel({
   whatsapp,
   instagram,
   viewerHasHandles,
+  opener,
   onKeepSwiping,
 }: Props) {
   const whatsappLink = whatsappUrl(whatsapp);
@@ -74,6 +78,8 @@ export function MutualPanel({
             ? `Say hello where ${displayName} said to find them.`
             : `${displayName} has not added a handle yet. You will find them in Connections once they do.`}
         </p>
+
+        {opener ? <OpenerCard line={opener} /> : null}
 
         {whatsappLink ? (
           <HandleLink

@@ -1,8 +1,11 @@
 /**
  * "Invited member". The label under a display name.
  *
- * Replaces VerifiedBadge and its "OAU verified" copy, which claimed something
- * no part of this app does. Nothing checks that a member studies at OAU and
+ * Replaced the first VerifiedBadge and its "OAU verified" copy, which claimed
+ * something no part of this app did. Since migration 0037 there IS a check, a
+ * code sent to an @student.oauife.edu.ng address, and the tappable OauBadge
+ * (src/components/verify/oau-badge.tsx) shows it beside this one with the exact
+ * words CLAUDE.md rule 6 allows. This label stays what it was: how somebody got in. Nothing checks that a member studies at OAU and
  * nothing checks their age — they tick two boxes and we record that they
  * ticked them. Rule 6 in CLAUDE.md: do not claim verification anywhere.
  *

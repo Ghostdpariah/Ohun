@@ -26,6 +26,8 @@ export type ArtistPageData = {
   tracks: ArtistTrack[];
   isSelf: boolean;
   isFollowing: boolean;
+  /** 0037: has this artist passed the OAU email check. False when it cannot be read. */
+  isVerified: boolean;
 };
 
 export type ArtistPageResult =
@@ -74,8 +76,14 @@ export async function getArtistPageData(
 
   if (!user) return { status: "not-found" };
 
-  const [artistResult, tracksResult, followersResult, photoResult, followResult] =
-    await Promise.all([
+  const [
+    artistResult,
+    tracksResult,
+    followersResult,
+    photoResult,
+    followResult,
+    verifiedResult,
+  ] = await Promise.all([
       supabase
         .from("artists")
         .select(selectList("artists"))
@@ -93,6 +101,9 @@ export async function getArtistPageData(
         .from("artist_follows")
         .select(selectList("artist_follows"))
         .eq("artist_id", artistId),
+      // 0037. A failed call, including a database without the migration, is "no badge":
+      // it is decoration, never a reason to take the page down, so it is not an error here.
+      supabase.rpc("artist_oau_verified", { p_artist_id: artistId }),
     ]);
 
   if (artistResult.error) {
@@ -153,6 +164,7 @@ export async function getArtistPageData(
       tracks: (tracksResult.data ?? []) as unknown as ArtistTrack[],
       isSelf: user.id === artist.id,
       isFollowing: (followResult.data ?? []).length > 0,
+      isVerified: !verifiedResult.error && verifiedResult.data === true,
     },
   };
 }

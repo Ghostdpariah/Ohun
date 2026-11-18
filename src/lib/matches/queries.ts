@@ -64,6 +64,13 @@ type MyMatchesRow = {
   reason: string | null;
   genres: string[] | null;
   intents: string[] | null;
+  // 0037. Absent from the row until that migration is applied, hence optional.
+  verified?: boolean | null;
+  course?: string | null;
+  level?: string | null;
+  music_skills?: string[] | null;
+  prompt_key?: string | null;
+  prompt_answer?: string | null;
 };
 
 export async function getMatches(): Promise<MatchesResult> {
@@ -89,6 +96,12 @@ export async function getMatches(): Promise<MatchesResult> {
       reason: row.reason,
       intents: row.intents ?? [],
       genres: row.genres ?? [],
+      verified: row.verified === true,
+      course: row.course ?? null,
+      level: row.level ?? null,
+      musicSkills: row.music_skills ?? [],
+      promptKey: row.prompt_key ?? null,
+      promptAnswer: row.prompt_answer ?? null,
     })),
   };
 }
@@ -359,6 +372,8 @@ export type ConnectionView = {
   whatsapp: string | null;
   instagram: string | null;
   connectedAt: string;
+  /** 0037: the OAU badge. False for everybody until that migration is applied. */
+  verified: boolean;
 };
 
 type MyConnectionsRow = {
@@ -368,6 +383,7 @@ type MyConnectionsRow = {
   whatsapp: string | null;
   instagram: string | null;
   connected_at: string;
+  verified?: boolean | null;
 };
 
 export type ConnectionsResult =
@@ -407,6 +423,7 @@ export async function getConnections(): Promise<ConnectionsResult> {
       whatsapp: row.whatsapp,
       instagram: row.instagram,
       connectedAt: row.connected_at,
+      verified: row.verified === true,
     })),
   };
 }

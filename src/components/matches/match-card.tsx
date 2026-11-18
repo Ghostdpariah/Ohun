@@ -2,7 +2,9 @@
 
 import { useRef, useState, type PointerEvent } from "react";
 import { ChevronDown, Music2 } from "lucide-react";
+import { CourseLevelLine, SkillChips } from "@/components/matches/about-bits";
 import { IntentChips } from "@/components/matches/intent-chips";
+import { OauBadge } from "@/components/verify/oau-badge";
 import {
   followStarts,
   pointerKindOf,
@@ -269,10 +271,14 @@ export function MatchCard({
       </div>
 
       <div className="px-4 pb-4 pt-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="min-w-0 truncate text-[22px] font-extrabold">
-            {card.displayName}
-          </h2>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="truncate text-[22px] font-extrabold">
+              {card.displayName}
+            </h2>
+            {/* 0037: only where my_matches() said the person is verified. */}
+            {card.verified ? <OauBadge className="mt-1" /> : null}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -286,7 +292,14 @@ export function MatchCard({
           </button>
         </div>
 
-        <IntentChips intents={card.intents} />
+        <CourseLevelLine course={card.course} level={card.level} className="mt-1" />
+        <SkillChips skills={card.musicSkills} className="mt-2.5" />
+
+        {card.intents.length > 0 ? (
+          <div className="mt-2.5">
+            <IntentChips intents={card.intents} />
+          </div>
+        ) : null}
 
         {/*
           The reason is rendered exactly as 0027 composed it, as a text child

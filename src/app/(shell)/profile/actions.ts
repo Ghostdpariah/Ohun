@@ -440,12 +440,13 @@ export async function saveTaste(
 
   revalidatePath("/profile");
 
-  // On to the photo step rather than the feed. The gate stops firing the
-  // moment this commits, so /profile is reachable again and the parameter is
-  // what selects the last screen.
+  // On to the optional About-you step, which hands on to the photo step (it sends
+  // the member straight there if the About-you columns are not available, 0037).
+  // The gate stops firing the moment this commits, so /profile is reachable again
+  // and the parameter is what selects the screen.
   //
   // Last statement, in no try block: redirect() works by throwing.
-  redirect("/profile?step=photo");
+  redirect("/profile?step=about");
 }
 
 // ---------------------------------------------------------------------------

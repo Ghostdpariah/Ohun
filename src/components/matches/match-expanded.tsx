@@ -2,12 +2,19 @@
 
 import { useState, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
+import {
+  CourseLevelLine,
+  PromptBlock,
+  SkillChips,
+} from "@/components/matches/about-bits";
 import { DecisionButtons } from "@/components/matches/decision-buttons";
 import {
   IntentChips,
   showsMutualOnlyIntent,
 } from "@/components/matches/intent-chips";
+import { OauBadge } from "@/components/verify/oau-badge";
 import { firstName } from "@/lib/blocks/names";
+import { isMusicSkill } from "@/lib/profile/about-constants";
 import type { MatchCardData, MatchDetail } from "@/lib/matches/types";
 
 type Props = {
@@ -136,6 +143,33 @@ export function MatchExpanded({
       <p className="mt-2.5 text-xs leading-[1.4] text-muted">
         Some photos only unlock if you match.
       </p>
+
+      {/* 0037: the badge, the course and level, what they do in music, and their prompt. */}
+      {card.verified || card.course || card.level ? (
+        <div className="mt-4">
+          {card.verified ? <OauBadge /> : null}
+          <CourseLevelLine
+            course={card.course}
+            level={card.level}
+            className={card.verified ? "mt-1.5" : ""}
+          />
+        </div>
+      ) : null}
+
+      {card.musicSkills.some(isMusicSkill) ? (
+        <>
+          <h2 className="mt-[22px] text-[13px] font-extrabold uppercase tracking-[0.4px] text-muted">
+            In music
+          </h2>
+          <SkillChips skills={card.musicSkills} className="mt-2.5" />
+        </>
+      ) : null}
+
+      <PromptBlock
+        promptKey={card.promptKey}
+        answer={card.promptAnswer}
+        className="mt-[22px]"
+      />
 
       {card.intents.length > 0 ? (
         <>

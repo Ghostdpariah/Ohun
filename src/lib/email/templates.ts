@@ -20,6 +20,28 @@
 
 export type Email = { subject: string; text: string };
 
+/**
+ * The six-digit OAU verification code, sent to the student's own address.
+ *
+ * It says what to do and what to ignore, and nothing about who the person is: it is sent to
+ * an address the member typed, which may not be theirs, so it names no one. It is never
+ * logged and never repeated anywhere (src/lib/verification/crypto.ts hashes it).
+ */
+export function oauCodeEmail(code: string): Email {
+  return {
+    subject: "Your Ohun verification code",
+    text: [
+      `Your Ohun verification code is ${code}.`,
+      "",
+      "It works for 10 minutes. Enter it on the verification screen in Ohun.",
+      "",
+      "If you did not ask for it, ignore this email. Nothing happens unless the code is used, and nobody at Ohun will ever ask you for it.",
+      "",
+      "— Ohun",
+    ].join("\n"),
+  };
+}
+
 export function approvalEmail(artistName: string, uploadUrl: string): Email {
   return {
     subject: "You are an artist on Ohun",

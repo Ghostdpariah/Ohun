@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OauBadge } from "@/components/verify/oau-badge";
 import Link from "next/link";
 import { ChevronLeft, MessageSquare } from "lucide-react";
 import { DatabaseError } from "@/components/database-error";
@@ -113,6 +114,8 @@ export default async function ConnectionsPage() {
                   <div className="truncate text-base font-extrabold">
                     {connection.displayName}
                   </div>
+                  {/* 0037: only where my_connections() said the person is verified. */}
+                  {connection.verified ? <OauBadge className="mt-1" /> : null}
                   <div className="mt-0.5 text-[13px] leading-[1.35] text-muted">
                     {whatsappLink || instagramLink
                       ? connectedLabel(connection.connectedAt)

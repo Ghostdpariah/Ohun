@@ -80,3 +80,17 @@ export const MAX_COURSE = 60;
 
 /** Mirrors profiles_prompt_answer_shape. */
 export const MAX_PROMPT_ANSWER = 120;
+
+/** The form's field names, shared by the form and its action. */
+export const ABOUT_FIELDS = {
+  course: "course",
+  level: "level",
+  /** Repeated once per chosen skill. */
+  skill: "skill",
+  promptKey: "prompt_key",
+  promptAnswer: "prompt_answer",
+  /** "onboarding" when the form is the optional step after taste; compared, never used. */
+  next: "next",
+} as const;
+
+export const ABOUT_NEXT_ONBOARDING = "onboarding";

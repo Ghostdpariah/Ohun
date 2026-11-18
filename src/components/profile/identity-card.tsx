@@ -7,6 +7,7 @@ import {
 } from "@/app/(shell)/profile/actions";
 import { Avatar } from "@/components/avatar";
 import { MemberBadge } from "@/components/profile/member-badge";
+import { OauBadge } from "@/components/verify/oau-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_DISPLAY_NAME } from "@/lib/profile/constants";
@@ -18,6 +19,8 @@ type IdentityCardProps = {
   displayName: string;
   /** A short-lived signed URL for slot 1, or null when it is empty. */
   photoUrl: string | null;
+  /** True once my_oau_status() says the member passed the OAU email check (0037). */
+  verified?: boolean;
 };
 
 /**
@@ -28,7 +31,11 @@ type IdentityCardProps = {
  * place, and that place is the grid. Two uploaders on one screen writing the
  * same slot is how "which one did I use?" starts.
  */
-export function IdentityCard({ displayName, photoUrl }: IdentityCardProps) {
+export function IdentityCard({
+  displayName,
+  photoUrl,
+  verified = false,
+}: IdentityCardProps) {
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(
     updateDisplayName,
@@ -93,9 +100,10 @@ export function IdentityCard({ displayName, photoUrl }: IdentityCardProps) {
           <>
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-extrabold">{displayName}</p>
-              <p className="mt-1.5">
+              <div className="mt-1.5 flex flex-wrap items-start gap-1.5">
                 <MemberBadge />
-              </p>
+                {verified ? <OauBadge /> : null}
+              </div>
             </div>
 
             <button

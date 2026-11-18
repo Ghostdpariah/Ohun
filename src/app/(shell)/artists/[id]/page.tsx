@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { OauBadge } from "@/components/verify/oau-badge";
 import { Avatar } from "@/components/avatar";
 import { ArtistActions } from "@/components/artist/artist-actions";
 import { ArtistOptions } from "@/components/artist/artist-options";
@@ -53,8 +54,15 @@ export default async function ArtistPage({
 
   if (result.status === "not-found") notFound();
 
-  const { artistId, artistName, photoPath, followerCount, tracks, isSelf } =
-    result.data;
+  const {
+    artistId,
+    artistName,
+    photoPath,
+    followerCount,
+    tracks,
+    isSelf,
+    isVerified,
+  } = result.data;
 
   const photoUrl = await signedAvatarUrl(photoPath);
 
@@ -129,6 +137,9 @@ export default async function ArtistPage({
                 Artist
               </span>
             </div>
+
+            {/* 0037: only where artist_oau_verified() said so. */}
+            {isVerified ? <OauBadge className="mt-1.5" /> : null}
 
             <p className="mt-1 text-[14px] text-muted">
               {followerCount} {followerCount === 1 ? "follower" : "followers"}

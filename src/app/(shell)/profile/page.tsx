@@ -2,8 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   AtSign,
+  BadgeCheck,
   ChevronRight,
   SlidersHorizontal,
+  Sparkles,
   UserPlus,
 } from "lucide-react";
 import { ArtistCtaRow } from "@/components/artists/artist-cta";
@@ -14,6 +16,11 @@ import { PhotoGrid } from "@/components/profile/photo-grid";
 import { PhotoStep } from "@/components/profile/photo-step";
 import { PinnedSongs } from "@/components/profile/pinned-songs";
 import { PrivacyNote } from "@/components/profile/privacy-note";
+import { AboutForm } from "@/components/profile/about-form";
+import { VerifyNudge } from "@/components/verify/verify-nudge";
+import { getMyProfileSummary } from "@/lib/profile/about";
+import { getMyOauStatus } from "@/lib/verification/status";
+import { VERIFY_PATH } from "@/lib/verification/constants";
 import { TasteChips } from "@/components/profile/taste-chips";
 import { TasteStep } from "@/components/profile/taste-step";
 import { cachedMyRoles } from "@/lib/artists/applications";
@@ -33,12 +40,15 @@ export default async function ProfilePage({
 }: {
   searchParams: Promise<{ error?: string; step?: string; saved?: string }>;
 }) {
-  const [{ error, step, saved }, result, photos, roles] = await Promise.all([
-    searchParams,
-    getProfilePageData(),
-    getMyPhotos(),
-    cachedMyRoles(),
-  ]);
+  const [{ error, step, saved }, result, photos, roles, about, oau] =
+    await Promise.all([
+      searchParams,
+      getProfilePageData(),
+      getMyPhotos(),
+      cachedMyRoles(),
+      getMyProfileSummary(),
+      getMyOauStatus(),
+    ]);
 
   // A failed lookup is not a missing profile: show the fault rather than
   // bouncing the person to /signup as if they were never invited.
@@ -61,8 +71,9 @@ export default async function ProfilePage({
 
       1. no name                      -> NameStep
       2. name, no intents             -> TasteStep
-      3. ?step=photo, 1 and 2 done    -> PhotoStep
-      4. everything else              -> the profile
+      3. ?step=about, 1 and 2 done    -> the optional About-you step (0037), with Skip
+      4. ?step=photo, 1 and 2 done    -> PhotoStep
+      5. everything else              -> the profile
 
     The first three replace the page rather than sitting on it. Each is one
     decision with one control, which is the whole reason the gates in
@@ -82,8 +93,15 @@ export default async function ProfilePage({
   */
   const named = profile.display_name_set;
   const needsTaste = named && profile.intents.length === 0;
+  const aboutStep = named && !needsTaste && step === "about";
   const photoStep = named && !needsTaste && step === "photo";
-  const onboarding = !named || needsTaste || photoStep;
+  const onboarding = !named || needsTaste || aboutStep || photoStep;
+
+  // The About-you step is optional AND depends on 0037's columns. Where they are not there
+  // (or cannot be read) the step is skipped on to the photo step rather than trapping anybody.
+  if (aboutStep && (about.status !== "ok" || !about.available)) {
+    redirect("/profile?step=photo");
+  }
 
   /*
     Photos come from profile_photos now (0022), not profiles.photo_path, which
@@ -133,6 +151,18 @@ export default async function ProfilePage({
         <NameStep />
       ) : needsTaste ? (
         <TasteStep initialGenres={profile.genres} songs={songs} />
+      ) : aboutStep && about.status === "ok" ? (
+        <>
+          <h2 className="mt-2 text-lg font-extrabold">About you</h2>
+          <AboutForm
+            variant="onboarding"
+            initialCourse={about.course}
+            initialLevel={about.level}
+            initialSkills={about.musicSkills}
+            initialPromptKey={about.promptKey}
+            initialPromptAnswer={about.promptAnswer}
+          />
+        </>
       ) : photoStep ? (
         <PhotoStep
           displayName={profile.display_name}
@@ -142,9 +172,15 @@ export default async function ProfilePage({
         />
       ) : (
         <>
+          {/* 0037: only where the status could be read and the member is not verified. */}
+          {oau.status === "ok" && !oau.verified ? (
+            <VerifyNudge className="mt-2" />
+          ) : null}
+
           <IdentityCard
             displayName={profile.display_name}
             photoUrl={primary?.url ?? null}
+            verified={oau.status === "ok" && oau.verified}
           />
 
           <div className="mt-6 flex items-baseline justify-between">
@@ -212,6 +248,53 @@ export default async function ProfilePage({
             </span>
             <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />
           </Link>
+
+          {/* About you (0037): course, level, skills and a prompt, shown on the match card. */}
+          {about.status === "ok" && about.available ? (
+            <Link
+              href="/profile/about"
+              className="mt-3 flex items-center gap-3 rounded-[20px] bg-surface-1 p-4 transition-colors hover:bg-surface-2"
+            >
+              <Sparkles
+                aria-hidden="true"
+                size={24}
+                strokeWidth={2}
+                className="shrink-0 text-accent-text"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-extrabold">About you</span>
+                <span className="mt-0.5 block truncate text-[13px] leading-[1.45] text-muted">
+                  {[about.course, about.level].filter(Boolean).join(" · ") ||
+                    "Add your course, what you do in music and a prompt."}
+                </span>
+              </span>
+              <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />
+            </Link>
+          ) : null}
+
+          {/* Verification, kept reachable after the nudge has been dismissed. */}
+          {oau.status === "ok" && !oau.verified ? (
+            <Link
+              href={VERIFY_PATH}
+              className="mt-3 flex items-center gap-3 rounded-[20px] bg-surface-1 p-4 transition-colors hover:bg-surface-2"
+            >
+              <BadgeCheck
+                aria-hidden="true"
+                size={24}
+                strokeWidth={2}
+                className="shrink-0 text-accent-text"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-extrabold">
+                  Verify your OAU student email
+                </span>
+                <span className="mt-0.5 block text-[13px] leading-[1.45] text-muted">
+                  Verified people rank higher in Matches.
+                </span>
+              </span>
+              <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-muted" />
+            </Link>
+          ) : null}
 
           {/*
             The way to make music, in the one form that is true for this member

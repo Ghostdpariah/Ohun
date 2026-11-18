@@ -29,7 +29,9 @@ import {
   getCardPhotos,
   getMyAvatarUrl,
 } from "@/app/(shell)/matches/actions";
+import { VerifyNudge } from "@/components/verify/verify-nudge";
 import { decideMatch } from "@/lib/matches/decide";
+import { buildOpener } from "@/lib/matches/opener";
 import type { MatchCardData, MatchDetail } from "@/lib/matches/types";
 
 /** Decisions inside this window of the last one are ignored: a double tap. */
@@ -44,6 +46,8 @@ type MutualState = {
   myPhotoUrl: string | null;
   whatsapp: string | null;
   instagram: string | null;
+  /** A suggested first line, built here from the card; never stored. */
+  opener: string | null;
 };
 
 type Props = {
@@ -57,6 +61,8 @@ type Props = {
   ambientTracks: PlayerTrack[];
   /** A one-line notice under the header, such as "Handles saved". */
   notice?: ReactNode;
+  /** True when the member is known NOT to be OAU verified (0037): draws the nudge banner. */
+  showVerifyNudge?: boolean;
 };
 
 /**
@@ -92,6 +98,7 @@ export function MatchesScreen({
   hasHandles,
   ambientTracks,
   notice = null,
+  showVerifyNudge = false,
 }: Props) {
   const { ambient } = usePlayer();
 
@@ -257,10 +264,13 @@ export function MatchesScreen({
     resumeIfBlocked();
 
     const decided = card;
-    const theirPhotoUrl =
+    const decidedDetail =
       typeof details[decided.offerId] === "object"
-        ? ((details[decided.offerId] as MatchDetail).photoUrls[0] ?? null)
+        ? (details[decided.offerId] as MatchDetail)
         : null;
+    const theirPhotoUrl = decidedDetail?.photoUrls[0] ?? null;
+    // For the suggested first line on a mutual match: the first artist you both follow.
+    const sharedArtist = decidedDetail?.sharedArtists[0]?.name ?? null;
 
     // Optimistic: the next card is up before the database has answered.
     setHiFailed(false);
@@ -296,6 +306,13 @@ export function MatchesScreen({
         myPhotoUrl,
         whatsapp: result.whatsapp,
         instagram: result.instagram,
+        opener: buildOpener({
+          displayName: decided.displayName,
+          skills: decided.musicSkills,
+          promptKey: decided.promptKey,
+          promptAnswer: decided.promptAnswer,
+          sharedArtist,
+        }),
       });
     });
   }
@@ -340,6 +357,7 @@ export function MatchesScreen({
           whatsapp={mutual.whatsapp}
           instagram={mutual.instagram}
           viewerHasHandles={hasHandles}
+          opener={mutual.opener}
           onKeepSwiping={() => setMutual(null)}
         />
       </div>
@@ -411,6 +429,8 @@ export function MatchesScreen({
       <MatchesHeader connectionCount={connectionCount} />
 
       {notice}
+
+      {showVerifyNudge ? <VerifyNudge className="mb-3" /> : null}
 
       {hasHandles ? null : <NoHandlesBanner />}
 

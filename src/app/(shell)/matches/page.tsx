@@ -18,6 +18,7 @@ import {
 } from "@/lib/matches/queries";
 import type { MatchDetail } from "@/lib/matches/types";
 import { getMyPhotos } from "@/lib/profile/photos";
+import { getMyOauStatus } from "@/lib/verification/status";
 
 export const metadata: Metadata = {
   title: "Matches",
@@ -88,13 +89,14 @@ export default async function MatchesPage({
 
   const { cards } = matches;
 
-  const [connectionCount, handles, ambientQueue, firstDetails] =
+  const [connectionCount, handles, ambientQueue, firstDetails, oau] =
     await Promise.all([
       getConnectionCount(),
       getMyHandles(),
       // No cards on load means no band, so there is no queue to fetch.
       cards.length > 0 ? getAmbientQueue() : Promise.resolve([]),
       Promise.all(cards.slice(0, 2).map((card) => getMatchDetail(card.offerId))),
+      getMyOauStatus(),
     ]);
 
   const initialDetails: Record<string, MatchDetail> = {};
@@ -125,6 +127,9 @@ export default async function MatchesPage({
         hasHandles={hasHandles}
         ambientTracks={ambientQueue ?? []}
         notice={notice}
+        // Only when the status could be read AND the member is not verified (0037): a failed
+        // read, or a database without 0037, shows nothing rather than a banner that cannot work.
+        showVerifyNudge={oau.status === "ok" && !oau.verified}
       />
     </>
   );
