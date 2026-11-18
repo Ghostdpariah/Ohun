@@ -7,12 +7,17 @@ import { OauBadge } from "@/components/verify/oau-badge";
 import { StartForm } from "@/components/verify/start-form";
 import { getMyProfileSummary } from "@/lib/profile/about";
 import { getMyPhotos, primaryPhoto } from "@/lib/profile/photos";
-import { CODE_LIFETIME_MINUTES } from "@/lib/verification/constants";
+import {
+  CODE_LIFETIME_MINUTES,
+  VERIFY_DONE_HEADLINE,
+  VERIFY_EXPLANATION,
+  VERIFY_HEADLINE,
+} from "@/lib/verification/constants";
 import { CODE_MESSAGES } from "@/lib/verification/messages";
 import { getMyOauStatus } from "@/lib/verification/status";
 
 export const metadata: Metadata = {
-  title: "Verify your OAU student email",
+  title: VERIFY_HEADLINE,
 };
 
 /** The notes a terminal code failure can redirect with: compared, never printed. */
@@ -57,7 +62,7 @@ export default async function VerifyPage({
         <h1 className="text-[22px] font-extrabold">
           {status.status === "ok" && status.verified
             ? "Your profile"
-            : "Verify your OAU student email"}
+            : VERIFY_HEADLINE}
         </h1>
       </header>
 
@@ -99,6 +104,10 @@ function StartScreen({
     <>
       <p className="mt-1 text-[15px] font-bold leading-[1.4]">
         A badge and a better place in Matches
+      </p>
+
+      <p className="mt-2 text-[14px] leading-[1.5] text-muted">
+        {VERIFY_EXPLANATION}
       </p>
 
       <ul className="mt-4 flex flex-col gap-3 text-[14px] leading-[1.45]">
@@ -183,7 +192,7 @@ async function Done() {
   return (
     <>
       <p className="mt-1 text-[22px] font-extrabold leading-[1.2]">
-        Your OAU student email is verified
+        {VERIFY_DONE_HEADLINE}
       </p>
       <p className="mt-2 text-[14px] leading-[1.5] text-muted">
         The badge now shows on your profile and match card. Your student email stays

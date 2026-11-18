@@ -10,8 +10,21 @@
  * hard rule 6: the badge may say only what the check proves.
  */
 
+import { CAMPUS_FULL, CAMPUS_SHORT } from "@/lib/brand";
+
 /** The only addresses that can verify, compared after lowercasing and trimming. */
 export const OAU_EMAIL_DOMAIN = "@student.oauife.edu.ng";
+
+/**
+ * The verification wording. The short campus name stays in the badge, the headline and the
+ * buttons (everyday copy); the full name is in the explanation. All of it reads from the
+ * brand module (src/lib/brand.ts). None of it claims more than the check proves
+ * (CLAUDE.md hard rule 6): a code was read at a student address, and that is all.
+ */
+export const VERIFY_HEADLINE = `Verify your ${CAMPUS_SHORT} student email`;
+export const STUDENT_EMAIL_LABEL = `Your ${CAMPUS_SHORT} student email`;
+export const VERIFY_DONE_HEADLINE = `Your ${CAMPUS_SHORT} student email is verified`;
+export const VERIFY_EXPLANATION = `We send a 6-digit code to your ${CAMPUS_FULL} student email, the one that ends in ${OAU_EMAIL_DOMAIN}. It shows that you can read mail at that address. It does not confirm who you are, that you are enrolled, or how old you are.`;
 
 export const CODE_LENGTH = 6;
 export const CODE_LIFETIME_MINUTES = 10;
@@ -37,7 +50,7 @@ export const VERIFY_FIELDS = {
   code: "code",
 } as const;
 
-export const BADGE_LABEL = "OAU verified";
+export const BADGE_LABEL = `${CAMPUS_SHORT} verified`;
 
 /** What tapping the badge says. Exactly this: it is the whole claim. */
 export const BADGE_EXPLANATION =

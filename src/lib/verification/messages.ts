@@ -3,6 +3,8 @@
  * none of it claims more than the check proves (CLAUDE.md hard rule 6).
  */
 
+import { CAMPUS_SHORT } from "@/lib/brand";
+
 export type VerifyMessage = { title: string; body: string };
 
 export const EMAIL_MESSAGES = {
@@ -11,7 +13,7 @@ export const EMAIL_MESSAGES = {
     body: "That does not look like an email address.",
   },
   domain: {
-    title: "Use your OAU student email",
+    title: `Use your ${CAMPUS_SHORT} student email`,
     body: "It ends in @student.oauife.edu.ng. Other addresses cannot be used here.",
   },
   plus: {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CAMPUS_SHORT } from "@/lib/brand";
 import { ChartEmpty } from "@/components/chart/chart-empty";
 import { ChartRow } from "@/components/chart/chart-row";
 import { DatabaseError } from "@/components/database-error";
@@ -11,6 +12,9 @@ import {
 } from "@/lib/chart/constants";
 import { getChartData, type ChartEntry } from "@/lib/chart/queries";
 import { coverPublicUrl } from "@/lib/tracks/storage";
+
+/** "OAU Chart": the short campus name stays in everyday copy, read from the brand module. */
+const CHART_TITLE = `${CAMPUS_SHORT} Chart`;
 
 export const metadata: Metadata = {
   title: "Chart",
@@ -82,7 +86,7 @@ export default async function ChartPage() {
     <div className="px-5 pb-6">
       <header className="pt-3">
         <h1 className="text-[26px] font-extrabold tracking-[-0.5px]">
-          OAU Chart
+          {CHART_TITLE}
         </h1>
         <p className="mt-0.5 text-[13px] text-muted">
           {range ? `Top tracks on campus, ${range}` : "Top tracks on campus"}
@@ -101,7 +105,7 @@ export default async function ChartPage() {
         </ChartEmpty>
       ) : (
         <>
-          <QueueSource tracks={entries.map(toPlayerTrack)} label="OAU Chart" />
+          <QueueSource tracks={entries.map(toPlayerTrack)} label={CHART_TITLE} />
 
           <ChartRow row={leader} leader />
 

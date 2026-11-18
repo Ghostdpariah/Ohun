@@ -3,7 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppFrame } from "@/components/app-frame";
 import { PageTrail } from "@/components/page-trail";
-import { BRAND, DESCRIPTION } from "@/lib/brand";
+import { BRAND, DESCRIPTION, SITE_TITLE } from "@/lib/brand";
 import { metadataBase } from "@/lib/site";
 import { ThemeProvider } from "@/components/theme-provider";
 import { themeInitScript } from "@/lib/theme";
@@ -32,23 +32,25 @@ const jakarta = Plus_Jakarta_Sans({
  */
 export const metadata: Metadata = {
   metadataBase: metadataBase(),
-  title: { default: "Ohun", template: "%s \u00b7 Ohun" },
+  title: { default: SITE_TITLE, template: "%s \u00b7 Ohun" },
   description: DESCRIPTION,
   applicationName: "Ohun",
   appleWebApp: { capable: true, title: "Ohun", statusBarStyle: "default" },
   formatDetection: { telephone: false },
   robots: { index: false, follow: false },
-  // No title here on purpose: the preview title is then each page's own (with the
-  // template), where a title set at this level would be inherited by every page
-  // and every shared link would be headed just "Ohun".
+  // The site's own preview title and description. A page that has something of its
+  // own to say (a join link, the terms, the privacy page) sets its own openGraph and
+  // twitter, which replace these; everything else is noindex and private anyway.
   openGraph: {
     type: "website",
     siteName: "Ohun",
     locale: "en_NG",
+    title: SITE_TITLE,
     description: DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
+    title: SITE_TITLE,
     description: DESCRIPTION,
   },
 };

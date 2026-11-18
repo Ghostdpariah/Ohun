@@ -7,10 +7,13 @@ Ohun is a closed beta for students at Obafemi Awolowo University, Ile-Ife. The
 only way in is an invite link from somebody who is already a member, or an
 invite code from us.
 
-**We do not check that you study at OAU, and we do not check your age.** You
-confirm both yourself when you join, and we record that you confirmed them and
-when. Nobody on Ohun is verified, and no badge on any screen means that
-somebody has been checked.
+**We do not check who you are, that you study at Obafemi Awolowo University, or
+your age.** You confirm that you are 18 or older yourself when you join, and we
+record that you confirmed it and when. A member can choose to verify an OAU
+student email address, and then a badge shows on their profile. The badge means
+only that they read a one-time code sent to an address ending in
+@student.oauife.edu.ng. It does not confirm their identity, that they are
+enrolled now, or their age.
 
 # What you are agreeing to
 

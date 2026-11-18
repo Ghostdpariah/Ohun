@@ -1,4 +1,5 @@
 import qrcode from "qrcode-generator";
+import { CAMPUS_SHORT } from "@/lib/brand";
 import { siteUrl } from "@/lib/env";
 import { Wordmark } from "@/components/wordmark";
 
@@ -66,7 +67,7 @@ function AppAside() {
         <Wordmark className="text-[44px] leading-none tracking-[-1px] text-white" />
         {/* Plain text pill: no official OAU logo. */}
         <span className="rounded-full bg-accent-fill px-2.5 py-1 text-xs font-extrabold text-on-accent">
-          OAU
+          {CAMPUS_SHORT}
         </span>
       </div>
 

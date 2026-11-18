@@ -21,9 +21,12 @@ import { readContent, type ContentSlug } from "@/lib/content/pages";
 export async function ContentPage({
   slug,
   title,
+  subtitle,
 }: {
   slug: ContentSlug;
   title: string;
+  /** One line under the heading: who the document is for. */
+  subtitle?: string;
 }) {
   const content = await readContent(slug);
 
@@ -41,6 +44,10 @@ export async function ContentPage({
           {title}
         </h1>
       </header>
+
+      {subtitle ? (
+        <p className="text-[13px] leading-[1.4] text-muted">{subtitle}</p>
+      ) : null}
 
       <DraftBanner />
 

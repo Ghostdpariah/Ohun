@@ -1,4 +1,12 @@
 import type { Metadata } from "next";
+import {
+  CAMPUS_FULL,
+  CAMPUS_SHORT,
+  JOIN_DESCRIPTION,
+  JOIN_INVITED_TITLE,
+  joinArtistTitle,
+} from "@/lib/brand";
+import { joinPreviewForSlug } from "@/lib/og/join-lookup";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { DatabaseError } from "@/components/database-error";
@@ -21,11 +29,48 @@ import {
 } from "@/lib/referrals/constants";
 import { Wordmark } from "@/components/wordmark";
 
-export const metadata: Metadata = {
-  title: "Join",
-  /* A join link should not end up in a search index. */
-  robots: { index: false, follow: false },
-};
+/**
+ * The page's own metadata, and the text a shared link shows (the picture comes from
+ * opengraph-image.tsx beside this file). Only what an OPEN link already shows anybody:
+ * a campaign or member link is "You're invited to Ohun", an artist link is "Join Ohun to
+ * hear <artist name>" (public by design), and everything else keeps the plain "Join"
+ * with the site's description. A closed, full or unknown link says nothing about which it
+ * was (src/lib/og/join-lookup.ts). Nothing here claims anybody is verified.
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const base: Metadata = {
+    title: "Join",
+    /* A join link should not end up in a search index. */
+    robots: { index: false, follow: false },
+  };
+
+  const preview = await joinPreviewForSlug((await params).slug);
+
+  if (preview.kind === "default") return base;
+
+  const title =
+    preview.kind === "artist"
+      ? joinArtistTitle(preview.name)
+      : JOIN_INVITED_TITLE;
+
+  return {
+    ...base,
+    title: { absolute: title },
+    description: JOIN_DESCRIPTION,
+    openGraph: {
+      type: "website",
+      siteName: "Ohun",
+      locale: "en_NG",
+      title,
+      description: JOIN_DESCRIPTION,
+    },
+    twitter: { card: "summary_large_image", title, description: JOIN_DESCRIPTION },
+  };
+}
 
 /**
  * /join/[slug] — the page an invite link opens.
@@ -181,7 +226,7 @@ export default async function JoinPage({
       <InviterCard label={label} kind={status.data.kind} />
 
       <h1 className="mt-5 text-[30px] font-extrabold leading-[1.1] tracking-[-0.8px]">
-        Join your campus’s sound.
+        Join the sound of {CAMPUS_FULL}.
       </h1>
       <p className="mt-2 text-[15px] leading-[1.5] text-muted">
         Hear artists from campus and meet people who share your taste.
@@ -222,7 +267,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <Wordmark className="text-[26px] tracking-[-0.5px]" />
         {/* Plain text pill: no official OAU logo or crest. */}
         <span className="rounded-full bg-accent-fill px-2 py-[3px] text-xs font-extrabold text-on-accent">
-          OAU
+          {CAMPUS_SHORT}
         </span>
       </header>
 

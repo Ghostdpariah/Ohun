@@ -6,11 +6,13 @@ import type { ReferralLinkStatus } from "@/lib/referrals/constants";
  *
  * The function already withholds what must not be shown: a closed or full link
  * has no label at all, a member link's label is the words "a member" and never a
- * name, and an invalid slug has none either. This only chooses a picture:
+ * name, and an invalid slug has none either. This only chooses what to say:
  *
- *   label    an open campaign or artist link: its label is the headline
- *   invited  an open member link, or an open link with nothing usable to show:
- *            a generic "you're invited", with no name of any kind
+ *   artist   an open ARTIST link: "Join Ohun to hear <artist name>". The artist
+ *            name is public by design (/artists/<id>).
+ *   invited  an open campaign or member link, or an open artist link with nothing
+ *            usable to show: "You're invited to Ohun", with no name of any kind
+ *            (a campaign's own label is no longer drawn)
  *   default  everything else (closed, full, invalid, an error): the same image as
  *            the site's own, so a preview never says which of those it was
  *
@@ -19,7 +21,7 @@ import type { ReferralLinkStatus } from "@/lib/referrals/constants";
 export type JoinPreview =
   | { kind: "default" }
   | { kind: "invited" }
-  | { kind: "label"; label: string };
+  | { kind: "artist"; name: string };
 
 const MAX_LABEL = 80;
 
@@ -39,13 +41,13 @@ function cleanLabel(raw: string): string {
 export function joinPreview(status: ReferralLinkStatus | null): JoinPreview {
   if (!status || status.status !== "open") return { kind: "default" };
 
-  if (status.kind === "member") return { kind: "invited" };
+  if (status.kind !== "artist") return { kind: "invited" };
 
-  const label = status.label === null ? "" : cleanLabel(status.label);
+  const name = status.label === null ? "" : cleanLabel(status.label);
 
-  if (label === "" || label.toLowerCase() === "a member") {
+  if (name === "" || name.toLowerCase() === "a member") {
     return { kind: "invited" };
   }
 
-  return { kind: "label", label };
+  return { kind: "artist", name };
 }

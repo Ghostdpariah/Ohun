@@ -20,7 +20,7 @@ import { AboutForm } from "@/components/profile/about-form";
 import { VerifyNudge } from "@/components/verify/verify-nudge";
 import { getMyProfileSummary } from "@/lib/profile/about";
 import { getMyOauStatus } from "@/lib/verification/status";
-import { VERIFY_PATH } from "@/lib/verification/constants";
+import { VERIFY_HEADLINE, VERIFY_PATH } from "@/lib/verification/constants";
 import { TasteChips } from "@/components/profile/taste-chips";
 import { TasteStep } from "@/components/profile/taste-step";
 import { cachedMyRoles } from "@/lib/artists/applications";
@@ -286,7 +286,7 @@ export default async function ProfilePage({
               />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-extrabold">
-                  Verify your OAU student email
+                  {VERIFY_HEADLINE}
                 </span>
                 <span className="mt-0.5 block text-[13px] leading-[1.45] text-muted">
                   Verified people rank higher in Matches.

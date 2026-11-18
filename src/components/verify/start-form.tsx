@@ -6,7 +6,7 @@ import {
   type VerifyFormState,
 } from "@/app/(shell)/profile/verify/actions";
 import { Input } from "@/components/ui/input";
-import { VERIFY_FIELDS } from "@/lib/verification/constants";
+import { STUDENT_EMAIL_LABEL, VERIFY_FIELDS } from "@/lib/verification/constants";
 
 const IDLE: VerifyFormState = { status: "idle" };
 
@@ -26,7 +26,7 @@ export function StartForm() {
   return (
     <form action={formAction} className="mt-6">
       <label htmlFor="student-email" className="block text-[15px] font-bold">
-        Your OAU student email
+        {STUDENT_EMAIL_LABEL}
       </label>
 
       <Input

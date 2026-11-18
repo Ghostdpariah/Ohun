@@ -1,5 +1,12 @@
 import { ImageResponse } from "next/og";
-import { BRAND, TAGLINE } from "@/lib/brand";
+import {
+  BRAND,
+  JOIN_DESCRIPTION,
+  JOIN_INVITED_TITLE,
+  OG_SMALL_LINE,
+  TAGLINE,
+  joinArtistTitle,
+} from "@/lib/brand";
 import { loadBrandFont } from "@/lib/og/font";
 import type { JoinPreview } from "@/lib/og/join-preview";
 
@@ -101,6 +108,16 @@ function DefaultCard() {
         <div
           style={{
             display: "flex",
+            fontSize: 36,
+            fontWeight: 800,
+            color: BRAND.muted,
+          }}
+        >
+          {OG_SMALL_LINE}
+        </div>
+        <div
+          style={{
+            display: "flex",
             width: 168,
             height: 10,
             borderRadius: 5,
@@ -122,8 +139,12 @@ function headlineSize(text: string): number {
 
 /** The /join/[slug] picture: who is inviting, in the same frame. */
 function JoinCard({ preview }: { preview: Exclude<JoinPreview, { kind: "default" }> }) {
+  // A campaign or member link is an invitation; an artist link names the artist, which is
+  // already public. Nothing else is ever drawn.
   const headline =
-    preview.kind === "label" ? preview.label : "You’re invited to Ohun";
+    preview.kind === "artist"
+      ? joinArtistTitle(preview.name)
+      : JOIN_INVITED_TITLE;
 
   return (
     <div
@@ -151,7 +172,7 @@ function JoinCard({ preview }: { preview: Exclude<JoinPreview, { kind: "default"
             color: BRAND.gold,
           }}
         >
-          {preview.kind === "label" ? "You’re invited" : "Join us"}
+          Invite only
         </div>
         <div
           style={{
@@ -177,7 +198,7 @@ function JoinCard({ preview }: { preview: Exclude<JoinPreview, { kind: "default"
           color: BRAND.muted,
         }}
       >
-        {TAGLINE}
+        {JOIN_DESCRIPTION}
       </div>
     </div>
   );

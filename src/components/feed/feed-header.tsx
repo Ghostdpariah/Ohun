@@ -1,4 +1,5 @@
 import { SearchLink } from "@/components/search/search-link";
+import { CAMPUS_SHORT } from "@/lib/brand";
 import { Wordmark } from "@/components/wordmark";
 
 export function FeedHeader() {
@@ -8,7 +9,7 @@ export function FeedHeader() {
         <Wordmark className="text-[26px] tracking-[-0.5px]" />
         {/* Plain text pill: no official OAU logo or crest. */}
         <span className="rounded-full bg-accent-fill px-2 py-[3px] text-xs font-extrabold text-on-accent">
-          OAU
+          {CAMPUS_SHORT}
         </span>
       </div>
 

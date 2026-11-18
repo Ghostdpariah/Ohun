@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import {
   NUDGE_DISMISS_DAYS,
   NUDGE_STORAGE_KEY,
+  VERIFY_HEADLINE,
   VERIFY_PATH,
 } from "@/lib/verification/constants";
 
@@ -63,7 +64,7 @@ export function VerifyNudge({ className = "" }: { className?: string }) {
         className="flex min-h-11 flex-1 flex-col justify-center py-2 text-[13px] leading-[1.35]"
       >
         <span className="font-bold text-accent-text">
-          Verify your OAU student email
+          {VERIFY_HEADLINE}
         </span>
         <span className="text-muted">Verified people rank higher in Matches</span>
       </Link>

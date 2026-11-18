@@ -12,6 +12,7 @@
  * without a round trip, not so the server can trust what arrives.
  */
 
+import { CAMPUS_SHORT } from "@/lib/brand";
 import { siteUrl } from "@/lib/env";
 
 /**
@@ -253,8 +254,8 @@ export function joinUrlForDisplay(slug: string): string {
  * person behind it. The URL follows after a space, in the WhatsApp message and in
  * the share sheet alike.
  */
-export const SHARE_MESSAGE_PERSONAL = "Join me on Ohun, music-first, for OAU:";
-export const SHARE_MESSAGE_NEUTRAL = "Join Ohun, music-first, for OAU:";
+export const SHARE_MESSAGE_PERSONAL = `Join me on Ohun, music-first, for ${CAMPUS_SHORT}:`;
+export const SHARE_MESSAGE_NEUTRAL = `Join Ohun, music-first, for ${CAMPUS_SHORT}:`;
 
 /** wa.me carries the message as a query parameter; it must be encoded. */
 export function whatsAppShareUrl(slug: string, message: string): string {

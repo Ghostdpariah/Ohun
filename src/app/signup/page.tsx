@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CAMPUS_SHORT } from "@/lib/brand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DatabaseError } from "@/components/database-error";
@@ -74,7 +75,7 @@ export default async function SignupPage({
         <Wordmark className="text-[26px] tracking-[-0.5px]" />
         {/* Plain text pill: no official OAU logo or crest. */}
         <span className="rounded-full bg-accent-fill px-2 py-[3px] text-xs font-extrabold text-on-accent">
-          OAU
+          {CAMPUS_SHORT}
         </span>
       </header>
 
@@ -84,7 +85,7 @@ export default async function SignupPage({
         Your campus, your sound.
       </h1>
       <p className="mt-2.5 text-[15px] leading-[1.5] text-muted">
-        Hear OAU artists and meet people who share your taste.
+        Hear {CAMPUS_SHORT} artists and meet people who share your taste.
       </p>
 
       <SignupForm initialError={error} />
