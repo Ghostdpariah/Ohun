@@ -60,17 +60,37 @@ export const SCHEMA_CONTRACT = {
       // suspend_member() and lift_suspension() do, through
       // private.write_suspension().
       "suspended_at",
+      // 0037, applied. The five About-you fields, own row only (profiles_select_own).
+      // They are the member's own and are also read, tolerantly, by
+      // src/lib/profile/about.ts. Everybody else's reach the app only through
+      // my_matches(), match_detail() and my_connections(), never a select.
+      //
+      // oau_verified_at is deliberately NOT here: nothing selects it. The app learns
+      // whether somebody is verified from my_oau_status() (the member's own state),
+      // my_matches(), match_detail(), my_connections() and artist_oau_verified(), and
+      // it is in NO column grant: only verify_oau_code() writes it.
+      "course",
+      "level",
+      "music_skills",
+      "prompt_key",
+      "prompt_answer",
     ],
     // Every column 0016 added is written by a SECURITY DEFINER function; none
     // is client-writable, and is_manager must never become so. The two handle
     // columns are the exception to "nothing new": 0027 grants UPDATE on exactly
-    // those two, and /profile/handles is their only writer.
+    // those two, and /profile/handles is their only writer. 0037 grants UPDATE on
+    // exactly the five About-you columns, and /profile/about is their only writer.
     write: [
       "display_name",
       "genres",
       "intents",
       "whatsapp",
       "instagram",
+      "course",
+      "level",
+      "music_skills",
+      "prompt_key",
+      "prompt_answer",
     ],
   },
   pinned_songs: {
