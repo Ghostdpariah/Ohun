@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { ChevronDown, Music2 } from "lucide-react";
 import { CourseLevelLine, SkillChips } from "@/components/matches/about-bits";
 import { IntentChips } from "@/components/matches/intent-chips";
@@ -18,6 +18,15 @@ import type { MatchCardData, MatchDetail } from "@/lib/matches/types";
 const SWIPE_THRESHOLD = 90;
 
 const FLY_MS = 180;
+
+/**
+ * A finger that has moved this far in total (px) has shown which way it is going, and
+ * the direction is locked for the rest of that touch. Deliberately smaller than the
+ * 18 px the card waits for before it follows (TOUCH_FOLLOW_START in gesture.ts): the
+ * browser decides what a touch is for before the card does, so the lock has to come
+ * first. It is NOT a tap rule and does not touch any of the tap numbers.
+ */
+const DIRECTION_LOCK_PX = 6;
 
 type Props = {
   card: MatchCardData;
@@ -80,6 +89,89 @@ export function MatchCard({
 
   const count = detail?.photoCount ?? 0;
   const url = detail?.photoUrls[photoIndex] ?? null;
+
+  const articleRef = useRef<HTMLElement>(null);
+
+  /*
+    WHY NATIVE TOUCH LISTENERS, on top of the pointer events and touch-action: pan-y.
+
+    iOS Safari does not reliably honour touch-action: pan-y. It looks at the first few
+    pixels of a touch and, if it is not sure the page is not going to scroll, claims
+    the touch for scrolling and fires pointercancel. The card then sees a "release"
+    after a few pixels, treats it as a short drag and snaps back. By the time the card
+    would have started to follow (TOUCH_FOLLOW_START, 18 px) iOS has already decided.
+
+    The one thing iOS does respect is preventDefault() on touchmove: it then does not
+    scroll the page and does not take the touch away. That has to be done in a listener
+    added with { passive: false }, because React attaches onTouchMove as a passive
+    listener and calling preventDefault() in a passive one does nothing.
+
+    So: on touchstart remember where the finger landed. On the first touchmove that
+    puts it more than DIRECTION_LOCK_PX away, decide the direction once. Horizontal
+    means the finger is pulling the card: preventDefault() on every touchmove from
+    then on. Vertical means the member is scrolling the page: never preventDefault(),
+    so the page scrolls as normal. A second finger down (a pinch) is left to the
+    browser. The pointer handlers above are unchanged and still do the following,
+    the threshold and the tap rules; this only stops iOS taking the touch away.
+
+    It can only be confirmed on a real iPhone: desktop browsers and simulators do not
+    reproduce the claim.
+  */
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const touchDirection = useRef<"horizontal" | "vertical" | null>(null);
+
+  useEffect(() => {
+    const element = articleRef.current;
+
+    if (!element) return;
+
+    function onTouchStart(event: TouchEvent) {
+      touchDirection.current = null;
+
+      if (event.touches.length !== 1) {
+        // More than one finger is not a swipe. Leave it to the browser.
+        touchStart.current = null;
+        touchDirection.current = "vertical";
+        return;
+      }
+
+      touchStart.current = {
+        x: event.touches[0].clientX,
+        y: event.touches[0].clientY,
+      };
+    }
+
+    function onTouchMove(event: TouchEvent) {
+      const start = touchStart.current;
+
+      if (!start || event.touches.length !== 1) return;
+
+      if (touchDirection.current === null) {
+        const dx = event.touches[0].clientX - start.x;
+        const dy = event.touches[0].clientY - start.y;
+
+        // Not far enough to know yet.
+        if (Math.hypot(dx, dy) <= DIRECTION_LOCK_PX) return;
+
+        touchDirection.current =
+          Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
+      }
+
+      // cancelable is false once the browser is already scrolling; calling
+      // preventDefault() then only logs a warning, so ask first.
+      if (touchDirection.current === "horizontal" && event.cancelable) {
+        event.preventDefault();
+      }
+    }
+
+    element.addEventListener("touchstart", onTouchStart, { passive: false });
+    element.addEventListener("touchmove", onTouchMove, { passive: false });
+
+    return () => {
+      element.removeEventListener("touchstart", onTouchStart);
+      element.removeEventListener("touchmove", onTouchMove);
+    };
+  }, []);
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     if (flying) return;
@@ -188,6 +280,7 @@ export function MatchCard({
 
   return (
     <article
+      ref={articleRef}
       aria-label={`${card.displayName}, a match`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
