@@ -366,8 +366,28 @@ export function MatchCard({
       <div className="px-4 pb-4 pt-3.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="truncate text-[22px] font-extrabold">
-              {card.displayName}
+            {/*
+              The name opens the same view as "See more": there is no separate page
+              for a member's profile, by design (a member is never addressed by an id
+              on the client, and nobody's profile is readable by anybody else), so the
+              expanded card IS their profile: every photo they allow, what they do in
+              music, their prompt, what you share. It goes through the same
+              ignoreAfterDrag() as the other taps, so the click that ends a swipe never
+              opens it. py-2 and -my-2 make the tap target 44 px tall without moving
+              anything.
+            */}
+            <h2 className="text-[22px] font-extrabold">
+              <button
+                type="button"
+                onClick={() => {
+                  if (ignoreAfterDrag()) return;
+                  onExpand();
+                }}
+                aria-label={`${card.displayName}, see more`}
+                className="-my-2 block max-w-full cursor-pointer truncate py-2 text-left font-extrabold hover:underline"
+              >
+                {card.displayName}
+              </button>
             </h2>
             {/* 0037: only where my_matches() said the person is verified. */}
             {card.verified ? <OauBadge className="mt-1" /> : null}
