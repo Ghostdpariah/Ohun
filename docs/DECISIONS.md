@@ -51,7 +51,7 @@ SUSPENSION (new scope)
     - The state is profiles.suspended_at plus a suspensions history table, both written by ONE function in one transaction.
 
 OTHER
-12. No rate limits on reports or blocks for the beta. docs/POST_BETA.md carries it.
+12. No rate limits on blocks or on "Report a problem" for the beta. docs/POST_BETA.md carries it. Reports of a person or a track ARE limited (0038, bucket `report`, 10 per member per hour, keyed on an HMAC of the member id like `oau_code`), because each report emails up to 50 managers and unlimited reports could use up the day's email quota and block sign-in emails. The limiter fails open: a report is never lost to a broken counter.
 13. Landing order: 0029 blocks and every filter, with test 15; then the block screens; then 0030 reports, takedowns and suspension; then /admin/reports; then the owner-facing states.
 14. ACCEPTED for the beta, recorded in docs/SECURITY.md: a cover URL already issued (the bucket is public) and a signed audio link (an hour) survive a takedown until they expire.
 

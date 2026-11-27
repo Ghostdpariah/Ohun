@@ -13,7 +13,7 @@
  *   manager  admin_reports_queue, close_reports, take_down_track, take_down_photo,
  *            suspend_member, list_pending_applications, decide_application,
  *            list_links, create_campaign_link, set_link_active, set_link_cap,
- *            get_limits
+ *            get_limits, beta_numbers
  *   admin    list_managers, set_manager, set_admin, update_limits,
  *            set_terms_version, admin_takedowns, admin_suspended_members,
  *            reverse_takedown, lift_suspension
@@ -26,6 +26,7 @@ export type AdminSectionId =
   | "reports"
   | "artist-requests"
   | "links"
+  | "numbers"
   | "team"
   | "limits"
   | "reversals";
@@ -59,6 +60,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     title: "Invite links",
     description: "Create and manage campaign links.",
     href: "/admin/links",
+    requires: "manager",
+  },
+  {
+    id: "numbers",
+    title: "Beta numbers",
+    description: "Joins, returns, matches and reports for a range of days. Totals only.",
+    href: "/admin/numbers",
     requires: "manager",
   },
   {

@@ -9,6 +9,7 @@ import {
   PERSON_REASONS,
   PERSON_REASON_KEYS,
   REPORT_DETAILS_MAX,
+  REPORT_LIMITED_MESSAGE,
   TRACK_REASONS,
   TRACK_REASON_KEYS,
   type ReportSource,
@@ -78,6 +79,7 @@ function blockLine(source: ReportSource): string {
  *   gone (P0053)   what they were reporting is no longer there: the sheet says
  *                  so and offers Done, which takes it away
  *   signed out     a full navigation, so the proxy decides
+ *   limited        ten reports an hour (0038): one line in the sheet, nothing was sent
  *   anything else  one line in the sheet, and the member can try again
  */
 export function ReportSheet({
@@ -157,6 +159,8 @@ export function ReportSheet({
           ? "That track is no longer there, so there is nothing to report."
           : `${label} is no longer there, so there is nothing to report.`,
       );
+    } else if (result.status === "limited") {
+      setProblem(REPORT_LIMITED_MESSAGE);
     } else if (result.status === "invalid") {
       setProblem(
         result.field === "details"

@@ -169,6 +169,12 @@ export const REFERRAL_ERRORS = {
     body: "It is under review. To ask for it to be deleted, reply to our email or send a note through Settings, Report a problem, and an admin will handle it.",
   },
 
+  // ---- 0038, the beta numbers ---------------------------------------------
+  invalid_range: {
+    title: "Check the dates",
+    body: "Pick a start and an end date. The start must not be after the end, and the range can be at most two years.",
+  },
+
   // ---- 0019 ---------------------------------------------------------------
   settings_missing: {
     title: "Ohun is temporarily unavailable",

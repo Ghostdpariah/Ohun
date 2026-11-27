@@ -68,10 +68,17 @@ export const JOIN_FIELDS = {
 /**
  * Rate-limit buckets and ceilings for the join page.
  *
- * Separate buckets from the ones /signup uses (`ip` and `email` at 10/h), so a
- * visitor working through a join link cannot exhaust the invite-code path's
- * allowance or vice versa. check_rate_limit() takes the bucket as free text,
- * so these needed no migration.
+ * Separate buckets from the ones /signup uses (`ip` at 200/h and `email` at 10/h),
+ * so a visitor working through a join link cannot exhaust the invite-code path's
+ * allowance or vice versa. The buckets are a closed list in check_rate_limit()
+ * and its table CHECK (0020 added these three).
+ *
+ * join_ip is 500/h, high on purpose. Students share IP addresses: a hostel or a
+ * lecture hall is one campus Wi-Fi address, and Nigerian mobile networks put many
+ * phones behind one carrier-grade NAT address (CGNAT). A low per-IP ceiling would
+ * lock out everybody on that address once a few of them had joined. The per-email
+ * limit (join_email, 5/h), join_miss and the Turnstile check on the form are what
+ * hold the line against abuse; the IP ceiling only has to stop one machine.
  *
  * join_miss is the per-IP ceiling on referral_link_status() MISSES. The status
  * contract distinguishes 'invalid' from 'closed', which means slugs are
@@ -81,7 +88,7 @@ export const JOIN_FIELDS = {
  * miss rate is capped rather than the disclosure removed.
  */
 export const JOIN_LIMITS = {
-  ip: { bucket: "join_ip", limit: 100 },
+  ip: { bucket: "join_ip", limit: 500 },
   email: { bucket: "join_email", limit: 5 },
   miss: { bucket: "join_miss", limit: 20 },
 } as const;

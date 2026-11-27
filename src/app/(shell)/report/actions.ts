@@ -16,7 +16,9 @@ import {
   type ReportInput,
   type ReportSubmitResult,
 } from "@/lib/reports/constants";
+import { reportAllowance } from "@/lib/reports/limit";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/user";
 
 /**
  * Files a report, with the member's own session, and tells us it arrived.
@@ -50,8 +52,16 @@ import { createClient } from "@/lib/supabase/server";
  * extra call, and it never throws or delays the answer past that); the sending is
  * what waits for after(). A repeat report of the
  * same item by the same member returns the first report (0030), and this cannot
- * tell the difference, so it sends again; docs/DECISIONS.md rules out rate limits
- * on reports for the beta and docs/POST_BETA.md carries the cost.
+ * tell the difference, so it sends again.
+ *
+ * ---- the limit (0038) -----------------------------------------------------
+ *
+ * Ten reports an hour per member, counted BEFORE file_report() (src/lib/reports/
+ * limit.ts). Every report emails up to 50 managers, so unlimited reports could use
+ * up the day's email quota and block sign-in emails; a repeat of the same item
+ * counts too, which is what bounds the repeat email above. Over the limit, nothing is
+ * filed and nothing is sent, and the sheet says so. If the counter cannot answer the
+ * report is filed anyway: a report must never be lost to a broken limiter.
  *
  * "use server": this file may export only async functions. Every closed set and
  * type it uses is in @/lib/reports/constants.
@@ -120,6 +130,15 @@ export async function submitReport(
 
   try {
     supabase = await createClient();
+
+    // No session is file_report()'s P0031 answer too, but there is nobody to count.
+    const user = await getCurrentUser();
+
+    if (!user) return { status: "signed_out" };
+
+    if ((await reportAllowance(supabase, user.id)) === "over") {
+      return { status: "limited" };
+    }
 
     const { error } = await supabase.rpc("file_report", {
       p_source: input.source,

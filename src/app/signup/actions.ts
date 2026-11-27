@@ -30,11 +30,17 @@ export type SignupState =
 const CODE_PATTERN = /^OHUN(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Production: 10/hour per IP (shared campus NAT) and 10/hour per email.
-// Development: 100 for both, so manual testing does not lock you out of your
-// own signup form for an hour.
+// Production: 200/hour per IP and 10/hour per email. Development: 100 for both, so
+// manual testing does not lock you out of your own signup form for an hour.
+//
+// The IP ceiling is high on purpose. Students share IP addresses: a whole hostel
+// or lecture hall sits behind one campus Wi-Fi address, and Nigerian mobile
+// networks put many phones behind one carrier-grade NAT address (CGNAT). At 10/hour
+// the first ten people to ask for a code in an hour would lock everybody else on
+// that address out. The per-email limit (10/hour) is what stops one inbox being
+// flooded; the IP limit only has to stop one machine hammering the form.
 const IS_DEVELOPMENT = process.env.NODE_ENV !== "production";
-const IP_LIMIT = IS_DEVELOPMENT ? 100 : 10;
+const IP_LIMIT = IS_DEVELOPMENT ? 100 : 200;
 const EMAIL_LIMIT = IS_DEVELOPMENT ? 100 : 10;
 const WINDOW_SECONDS = 60 * 60;
 

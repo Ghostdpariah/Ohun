@@ -5,6 +5,12 @@
 -- from the app side). Run each one yourself, in the Supabase SQL editor, on the
 -- database you are measuring. If one errors, tell me which and what it said.
 --
+-- UPDATE 2026-11-27: the same metrics now also exist as ONE function,
+-- public.beta_numbers(p_from, p_to) (migration 0038), shown at /admin/numbers for managers
+-- and admins. The function EXCLUDES MANAGERS as well as admins (this file excludes only
+-- admins unless you add the line below) and differs in a few other ways, all listed in the
+-- header of 0038. If a number here and a number there disagree, read that header first.
+--
 -- WHAT THEY ARE
 --   * Each numbered query is complete and independent: copy one, paste it into a
 --     new SQL editor tab, change the two dates on the line marked <<< CHANGE THIS,

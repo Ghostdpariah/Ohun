@@ -135,6 +135,29 @@ export function isReportSource(value: unknown): value is ReportSource {
 /** Mirrors reports_details_length and file_report() (0030). */
 export const REPORT_DETAILS_MAX = 500;
 
+/**
+ * Per member: 10 reports an hour (0038, bucket "report"), keyed on an HMAC of the
+ * member's id like oau_code.
+ *
+ * Why there is a limit at all: every report emails up to 50 managers and admins
+ * (one email each, src/lib/email/recipients.ts). Reports used to be unlimited, so
+ * one member sending a few hundred would have used up the day's email quota and
+ * blocked the sign-in emails that share it. Ten an hour is far above what anyone
+ * reporting in good faith needs.
+ *
+ * It fails OPEN, unlike the verification limits: a report must never be lost
+ * because the counter could not answer. See src/lib/reports/limit.ts.
+ */
+export const REPORT_LIMIT = {
+  bucket: "report",
+  limit: 10,
+  windowSeconds: 3600,
+} as const;
+
+/** What the sheet says when the limit is hit. */
+export const REPORT_LIMITED_MESSAGE =
+  "You’ve sent a lot of reports this hour. Try again later, or use Report a problem in Settings.";
+
 /** What a report sheet asks the server to file. */
 export type ReportInput = {
   source: ReportSource;
@@ -154,6 +177,8 @@ export type ReportSubmitResult =
   | { status: "invalid"; field: "reason" | "details" }
   /** P0031: not a member, or no session. */
   | { status: "signed_out" }
+  /** The member has filed REPORT_LIMIT reports this hour. Nothing was filed or sent. */
+  | { status: "limited" }
   | { status: "error" };
 
 // ---------------------------------------------------------------------------
