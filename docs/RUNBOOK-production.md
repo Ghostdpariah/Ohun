@@ -6,19 +6,18 @@ Every step to stand Ohun up for real, in order, for the person doing it (you, wi
 
 - Environment variables are given by NAME only. Never paste a key, a secret, a password or a token into chat, into a file in the repository, or into a screenshot. Values go from the service that shows them straight into the service that needs them.
 - There is no `service_role` key in this app and nobody should create a use for one. If any step ever seems to need it, stop and ask.
-- Nothing here is run against the development project by mistake: every Supabase step says which project. Keep the two projects in two browser tabs with the project name visible.
+- There is ONE Supabase project and it is production. Nothing in this runbook, or anywhere else, is a rehearsal on it. Everything that needs a database to be broken, filled with fixtures or reset happens on the LOCAL Supabase on your Mac (docs/WORKFLOW.md). pgTAP files never run on production again. Keep the project name visible in the browser tab whenever you open its SQL editor.
 - Cloudflare edits DNS. WhoGoHost is only the registrar: nameservers and renewal. Never edit a DNS record at WhoGoHost.
 
-## READ FIRST: ohun.ng is not production yet
+## READ FIRST: the one Supabase project IS production
 
-As of 2026-11-16 the Vercel project, the domain `ohun.ng` (and `www.ohun.ng`, which redirects to it), the Cloudflare records and the Vercel environment variables all exist, **but ohun.ng runs against the DEVELOPMENT Supabase project and sits behind Vercel's login** (Deployment Protection = All Deployments). Everything on it is development data. Do not mistake the current setup for a launch.
+Decided 2026-11-27. The Supabase project `issrcwhsaakbjzepzhzt` is production, on the **Free plan** for the beta. There is no second project, so **there is no "switch" at launch**: no variables to change from development values to production ones, no empty database to start again on, no re-signing-up. The Vercel Production variables already point at this project, and its database already holds migrations 0001 to 0038 (they were applied while it was called the development project).
 
-**Launch is a switch, not a build.** When every gate below has passed:
+What that means in practice:
 
-1. Change Vercel's **Production** variables from the development values to the production Supabase project's: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, plus a new `RESEND_API_KEY` (the `ohun-production` key) and a new `RATE_LIMIT_PEPPER`. `NEXT_PUBLIC_SITE_URL` stays `https://ohun.ng`; `NEXT_PUBLIC_TURNSTILE_SITE_KEY` stays if the one Turnstile widget serves both projects. Then **Redeploy**: the `NEXT_PUBLIC_` values are baked in at build time.
-2. Remove the protection (Settings, Deployment Protection, **Standard Protection**), last.
-
-Until step 1, the people on the site are on the development database, and the first thing a real launch does is start again on an empty production one: everyone, including you, signs up again.
+- **Testing is local only.** The Supabase CLI and Docker run a local copy of the database on your Mac; every migration is applied and every pgTAP file is run there first (docs/WORKFLOW.md, "Local database"). The SQL editor of this project is for applying migrations you have already tested and reviewed, and for read-only checks.
+- **Everything on ohun.ng today is test data** from the time this was the development project. The one-off clean-up before the first real members is docs/queries/reset-for-testers.sql. It deletes every account but the admin's, so it can only ever be run BEFORE real members join, and only after you have reviewed it. Once real members exist it is not a clean-up, it is a disaster.
+- **What is left of "launch"** is: the gates below pass, the reset above is run, and Vercel's protection is removed (Settings, Deployment Protection, **Standard Protection**), last. ohun.ng sits behind Vercel's login (Deployment Protection = All Deployments) until then.
 
 **Vercel traps** (found setting it up): the variables live under **Settings, Environments, Production** in the current UI. Pasting a `.env` file imports every variable as **Config** whatever type you chose, so `RESEND_API_KEY` and `RATE_LIMIT_PEPPER` must be deleted and re-added one by one as **Secret**. **Duplicate names keep the first one** pasted, so a stale value earlier in the paste silently wins. Check **`NEXT_PUBLIC_SITE_URL`** above all: a `localhost` value that came in with a paste is what put localhost links in the emails. It must read `https://ohun.ng`, with no trailing slash.
 
@@ -28,22 +27,23 @@ These are not decisions. STATUS.md says production waits for them.
 
 1. The M5 browser pass (reports, takedowns, suspension, blocks) and the M6 pass (events, chart), plus the iPhone checks, have passed.
 2. The Terms and Privacy text has been read by a Nigerian lawyer and replaced (content/terms.md, content/privacy.md). Until then both pages carry the Draft banner.
-3. Migrations 0001 to 0031 apply cleanly to a scratch project (step 3 on a throwaway project is a good rehearsal), and 0032 has been reviewed, applied to development and tested there.
-4. The Cloudflare Turnstile widgets, the email templates and the captcha switch have been tried on development (docs/captcha.md, docs/email-templates.md).
+3. Every pgTAP file (`npm run test:db`) passes on a clean LOCAL database built from `supabase/migrations`, and nothing newer than what the project has is waiting unapplied.
+4. The Cloudflare Turnstile widget, the email templates and the captcha switch are set up and tried on this project (docs/captcha.md, docs/email-templates.md).
+5. docs/queries/reset-for-testers.sql has been reviewed, and run on this project once, before real members join.
 
 ## Decide first
 
 Each of these changes a step below. Decide, write the answer down, then start. None is decided here.
 
 1. **The production address.** `ohun.ng` itself, or a subdomain such as `app.ohun.ng`. Below it is written `PROD-URL` (with `https://`, no trailing slash), and it must be the same everywhere it appears.
-2. **The Supabase region.** Step 2 gives a recommendation and the reasoning. Assume it cannot be changed later.
+2. **The Supabase region.** Settled: the project already exists and a region cannot be changed later. Step 2 keeps the reasoning, because step 9 puts the Vercel functions next to it.
 3. **Who owns each account.** Supabase, Vercel, Cloudflare, Resend and WhoGoHost each need an owner and a second person who can get in. Turn on two-factor sign-in on all five.
-4. **Plans.** DECISIONS.md says production needs Supabase Pro (the free plan pauses an idle project) and Vercel Pro (Hobby is non-commercial), and Resend above its free 100 emails a day for the launch month. Confirm that, and who pays.
+4. **Plans.** Decided 2026-11-27: the beta runs on **Supabase Free** and **Resend Free** (100 emails a day); see "Plans, quotas and when to upgrade" below for the triggers. DECISIONS.md also says Vercel Pro (Hobby is non-commercial): confirm that, and who pays for it and for the later upgrades.
 5. **The sender address** for sign-in and notification email (the same as development, or a different one on `mail.ohun.ng`), and whether to publish a DMARC record, starting at "report only", and which mailbox receives the reports.
 6. **A contact mailbox.** Used as `APPLICATIONS_NOTIFY_EMAIL`, as the address the artist emails reply to, and on the privacy page, which today says a contact address has not been set up.
 7. **Who the first admin is** (the email address they sign in with) and **who the first manager is** (the cofounder's).
-8. **How many sign-in emails an hour** Supabase may send (step 7). The default with a custom sender is low.
-9. **The campus limits at launch.** The defaults are 600 members and 150 joins a day; they are changed at `/admin/limits` (Settings, Admin, Limits and sign-ups; admin only).
+8. **How many sign-in emails an hour** Supabase may send. Decided: **60 an hour** while Resend is on the Free plan (step 7.6).
+9. **The campus limits at launch.** The defaults are 600 members and 150 joins a day; they are changed at `/admin/limits` (Settings, Admin, Limits and sign-ups; admin only). Decided: **joins per day = 50** while Resend is on the Free plan, so the sign-in emails stay inside its 100 a day. Raise it together with moving Resend to a paid plan, never before.
 10. **Backups.** Whether to pay for point-in-time recovery on top of the daily backups Pro includes.
 
 ## 1. Before anything: accounts and safety
@@ -52,20 +52,35 @@ Each of these changes a step below. Decide, write the answer down, then start. N
 2. Put the Supabase database password, once you have it, in a password manager. It is shown once.
 3. Open the repository on the machine you will run commands from, on `main`, with `git status --short` clean.
 
-## 2. Create the production Supabase project
+## 2. The production Supabase project (it already exists)
 
-1. Supabase dashboard, **New project**, in the organisation that will pay.
-2. Name: `ohun-production`.
-3. **Region.** Supabase has no African region (Cape Town and the Middle East are not offered). **Recommended: West Europe (London), `eu-west-2`.** Why: the submarine cables that serve Lagos land in Europe, so a European region is normally nearer than the US or Asia. Frankfurt (`eu-central-1`) and Paris (`eu-west-3`) are the alternatives. [Likely, not measured from Lagos: nothing here has been timed on a Nigerian connection.] Whatever you choose, step 9 puts the Vercel functions in the matching place, because the app talks to the database from there on every page.
-4. Database password: let the dashboard generate one, save it in the password manager.
-5. Create the project and wait for it to be ready.
-6. **Plan.** Upgrade the organisation to Pro before launch, so the project does not pause when idle.
+The project `issrcwhsaakbjzepzhzt` was created as the development project and is now production (READ FIRST). Nothing is created here. Steps 1 to 3 below are kept for the reasoning behind its settings and for the day the project has to be rebuilt; the ones that are still checks on the live project are 7 and 8.
+
+1. ~~New project.~~ Done. The organisation that pays for it is the one that will pay for Pro later.
+2. ~~Name.~~ Done.
+3. **Region** (already chosen; kept for the reasoning). Supabase has no African region (Cape Town and the Middle East are not offered). **Recommended: West Europe (London), `eu-west-2`.** Why: the submarine cables that serve Lagos land in Europe, so a European region is normally nearer than the US or Asia. Frankfurt (`eu-central-1`) and Paris (`eu-west-3`) are the alternatives. [Likely, not measured from Lagos: nothing here has been timed on a Nigerian connection.] Whatever you choose, step 9 puts the Vercel functions in the matching place, because the app talks to the database from there on every page.
+4. Database password: it was generated when the project was created; it belongs in the password manager (step 1.2).
+5. ~~Create the project and wait.~~ Done.
+6. **Plan.** **Free** for the beta. DECISIONS.md records that the Free plan pauses a project that sits idle; a beta in daily use should not be idle, but a quiet week is the thing to watch for. Upgrade to **Pro** on the triggers in "Plans, quotas and when to upgrade" below, not on a date.
 7. Open **Project Settings, API** (or **API Keys**). Note where the **Project URL** and the **anon / publishable** key are shown. You will copy them into Vercel in step 9. Do not copy or look for anything called `service_role` or a secret key.
 8. On the same page, **Exposed schemas** (Data API settings) must be exactly `public` and `graphql_public`. If `private` is listed, remove it. The block-privacy helpers live there and are only safe while it is not exposed (SECURITY.md).
 
-## 3. Apply the migrations, 0001 to 0031, in order
+## 3. Migrations
 
-Run them one at a time, in this order, each in its own **new** SQL editor tab, in the **production** project. 0021 and 0025 to 0031 are wrapped in `begin;` and `commit;`; the others are not and run as they are.
+**State (2026-11-27):** migrations 0001 to 0038 are applied to the production project (they went in while it was the development project, one at a time, each tested by its pgTAP file there). There is nothing to apply for launch.
+
+**How every NEW migration gets in, from now on** (docs/WORKFLOW.md has the commands):
+
+1. It is written to `supabase/migrations/NNNN_name.sql`, with a pgTAP file in `supabase/tests`.
+2. It is applied and tested on the LOCAL database first: `supabase db reset` (all migrations, in order, on a clean database), then `npm run test:db`. The whole suite has to pass, not only the new file, because a migration that re-creates a shared function (`check_rate_limit`, `my_matches`) can break an older file.
+3. You review it (and an independent reviewer reads it).
+4. Only then you apply it to production, in the SQL editor, in its own new tab: `pbcopy < supabase/migrations/NNNN_name.sql`, paste, Run. A dialog about destructive operations: continue. A dialog about tables without RLS: "Run and enable RLS" only for a file that itself enables RLS. If a file fails, type `rollback;` in a new tab before anything else, and tell whoever is helping which file and the exact message.
+5. Then `npm run check:schema` (paste the SQL it prints; "No rows returned" is agreement), and `src/lib/schema-contract.ts` is updated only now, never before.
+6. Anything that goes wrong after that is fixed with a NEW numbered file, never by editing an applied one.
+
+### Rebuilding the database from scratch (reference only)
+
+You should never need this on the live project. It is the order and the traps, for the day a project has to be rebuilt. Run the files one at a time, in this order, each in its own **new** SQL editor tab, in the project being rebuilt. 0021 and 0025 to 0031 are wrapped in `begin;` and `commit;`; the others are not and run as they are.
 
 For each file:
 
@@ -108,9 +123,7 @@ The order:
 0016_referral_links
 ```
 
-Then **0032 and any later file, only if it has been reviewed and applied to development first.** At the time of writing 0032 is applied to development only and passes its tests there (test 19, and test 07 re-run). Deploy the app commit that stops selecting `profiles.photo_path` and `photo_visibility` (321238c) BEFORE applying it to production, or every page that reads a profile fails.
-
-**Where the later files stand (2026-11-27).** 0032 to 0038 are all applied to the **development** project only. None of them is applied to production. When their turn comes, apply them in numeric order, each in its own new tab, each after review:
+Then the later files, in numeric order, each after review:
 
 ```
 0032_cleanup_and_cron            0036_export_and_delete_account
@@ -119,13 +132,9 @@ Then **0032 and any later file, only if it has been reviewed and applied to deve
 0035_notification_recipients
 ```
 
-0038 specifically (applied to development 2026-11-27; test 25 passes there, and tests 11, 20 and 24 were re-run after it and pass):
+Two ordering traps in them. **0032** drops `profiles.photo_path` and `photo_visibility`, so an app that still selects them fails on every page that reads a profile (the app on `main` does not). **0038** re-creates `check_rate_limit()` with the nine-bucket list and the CHECK `signup_attempts_bucket_known`, so it must come **after 0037**: running 0037 after it would put the eight-bucket list back and the report limit would stop working. It adds the function `beta_numbers(date, date)` and the error code P0076, no table and no column.
 
-- It must come **after 0037**. It is wrapped in `begin;` and `commit;`, re-creates `check_rate_limit()` with the nine-bucket list (the eight from 0037 plus `report`) and re-creates the CHECK `signup_attempts_bucket_known` (looked up in the catalog, dropped and re-added). Running 0037 after it would put the eight-bucket list back and the report limit would stop working.
-- It adds the function `beta_numbers(date, date)` for managers and admins, and the error code P0076 `invalid_range`. It adds no table and no column, so `npm run check:schema` is unchanged by it.
-- It needs no new environment variable and no dashboard step.
-- The app works without it: reports are simply not limited (the limiter logs the refused bucket and lets the report through), and /admin/numbers says it is not set up yet. So there is no deploy-order trap in either direction.
-- To check it landed, in the production SQL editor (both only read):
+To check 0038 is there, in the SQL editor (both only read):
 
 ```sql
 select pg_get_constraintdef(oid) from pg_constraint where conname = 'signup_attempts_bucket_known';
@@ -134,11 +143,11 @@ select to_regprocedure('public.beta_numbers(date, date)');
 
 The first must list `report` among nine names; the second must return `beta_numbers(date,date)`.
 
-Do **not** run the pgTAP test files on production. They create fixture members and tracks; they are for development.
+Do **not** run the pgTAP test files on production. They create fixture members and tracks. They run on the local database only.
 
-## 4. Seed, then check the database matches the code
+## 4. The first-run seed, and checking the database matches the code
 
-1. Run `supabase/seed.sql` (same way). It prints five bootstrap invite codes. Keep them private; they are how the first admin gets in (step 11).
+1. `supabase/seed.sql` prints five bootstrap invite codes: only for a project with no admin yet (step 11). The live project already has its admin, and the reset script clears the legacy invites, so do not run it again there. (The LOCAL database does not run it either: `[db.seed]` is off in `supabase/config.toml`.)
 2. In the repository: `npm run check:schema`. Copy the SQL it prints into a new SQL editor tab in the production project and run it. **"No rows returned" means the code and the database agree.** Anything else is a missing column: stop.
 
 ## 5. Storage buckets
@@ -165,7 +174,7 @@ Resend is its own account, separate from the Supabase one.
 
 1. Resend dashboard, **Domains**: the sending domain (`mail.ohun.ng`) must show **Verified**. It is shared with development, so it already is. If it is not, the records Resend lists are added in **Cloudflare** (step 10), never at WhoGoHost.
 2. **API Keys**, create a key named `ohun-production`. Copy it once. It goes in two places and nowhere else: Supabase's custom email settings (step 7) and the Vercel variable `RESEND_API_KEY` (step 9).
-3. If the free 100 emails a day is not enough for launch week, upgrade (decide first, item 4).
+3. **Resend stays on the Free plan (100 emails a day) for the beta**, with joins per day set to 50 at `/admin/limits` so the sign-in emails stay inside it (decide first, items 4 and 9). Move Resend to a paid plan and raise joins per day **together**; raising one without the other either wastes the paid plan or breaks sign-in on a busy day. Free-plan limits are Resend's to change: read the daily number on its Usage page rather than trusting this line.
 
 ## 7. Supabase Auth settings (production project)
 
@@ -180,7 +189,7 @@ Resend is its own account, separate from the Supabase one.
    - Password: the `ohun-production` API key from step 6.
    - Sender email and name: the address decided in "Decide first", item 5, on `mail.ohun.ng`, and the name `Ohun`.
 5. **Captcha.** Authentication, Attack Protection (also called Bot and Abuse Protection): turn on **Enable CAPTCHA protection**, provider **Cloudflare Turnstile**, and paste the **secret** of the Turnstile widget `ohun` (its hostnames already include `ohun.ng`; the one widget serves both Supabase projects), or of a second widget if you decided to separate them (docs/captcha.md).
-6. **Rate limits** (Authentication, Rate Limits). Set the emails-per-hour limit to the number decided in "Decide first", item 8. Leave the minimum interval between a person's requests at 60 seconds; the sign-in screen tells people to wait a minute. Leave the email link lifetime at 3600 seconds; the screens and the templates say an hour.
+6. **Rate limits** (Authentication, Rate Limits). Set **Rate limit for sending emails** to **60 an hour** while Resend is on the Free plan (decide first, item 8), and raise it when Resend moves to a paid plan. **Every other Auth rate limit stays at its default.** Leave the minimum interval between a person's requests at 60 seconds; the sign-in screen tells people to wait a minute. Leave the email link lifetime at 3600 seconds; the screens and the templates say an hour.
 
 ## 8. Cloudflare Turnstile (production)
 
@@ -192,7 +201,7 @@ If the project already exists from the preview setup, use it.
 
 1. **Settings, Git:** the production branch is `main`.
 2. **Settings, Functions, Function Region:** set it to the region next to the Supabase region from step 2 (London, `lhr1`, for `eu-west-2`; Frankfurt, `fra1`, for `eu-central-1`; Paris, `cdg1`, for `eu-west-3`). Without this the default region is on the US east coast, and every page that reads the database crosses the Atlantic twice. [Likely: check the setting rather than trusting the default.]
-3. **Settings, Environments, Production** (the page the variables live on in Vercel's current UI). The variables already exist from the development-database setup; at launch you **change values** (see "READ FIRST"), you do not start again. Add each of these for **Production** only if one is missing. Names only here; copy the values from the place named.
+3. **Settings, Environments, Production** (the page the variables live on in Vercel's current UI). The variables already exist and already point at the production project (READ FIRST): there is no switch to make. This table is the checklist of what must be there; add a row for **Production** only if one is missing. Names only here; copy the values from the place named.
 
    **Add them one at a time, not by pasting a `.env`.** A paste imports everything as Config whatever type you choose, and a name that appears twice keeps the first one. If you do paste, afterwards open every row: check the type, and read `NEXT_PUBLIC_SITE_URL` twice.
 
@@ -211,7 +220,7 @@ If the project already exists from the preview setup, use it.
 | `NEXT_PUBLIC_SENTRY_DSN` | optional: the Sentry project's DSN (docs/sentry.md). Leave it out and no error monitoring loads | plain |
 
 4. **Settings, Domains:** already done for `ohun.ng` (with `www.ohun.ng` redirecting to it). For any other host, add it, do the DNS records Vercel shows in step 10, then come back and wait for the green tick.
-5. **Settings, Deployment Protection.** Today it is **All Deployments** with Vercel Authentication, which is why ohun.ng asks for a Vercel login. At launch change it to **Standard Protection** so the production domain is public. Do this last, after step 3's values are switched, at go-live.
+5. **Settings, Deployment Protection.** Today it is **All Deployments** with Vercel Authentication, which is why ohun.ng asks for a Vercel login. At go-live change it to **Standard Protection** so the production domain is public. This is the LAST step of going live: after the gates have passed, the variables in step 3 are checked and the reset script has been run.
 6. Deploy: push to `main` (you do the push), or **Deployments, Redeploy** on the latest production deployment. NEXT_PUBLIC values are baked in at build time, so every change to one needs a redeploy.
 
 ## 10. DNS in Cloudflare
@@ -225,7 +234,7 @@ All of this in Cloudflare, **DNS, Records** for `ohun.ng`. Nothing at WhoGoHost.
 
 ## 11. Create the first admin
 
-Nothing in the app promotes the first user. This is the only manual promotion.
+Nothing in the app promotes the first user. This is the only manual promotion. **On the live project this is already done** (the admin exists and the reset script keeps them); the steps are kept for rebuilding a project.
 
 1. Open `PROD-URL/signup`, choose **I have an invite code**, enter one of the five codes from step 4, and the first admin's email address. Complete the security check and send the link.
 2. Open the email on the device you will use. Accept the Terms. Enter a display name. You are now a member.
@@ -292,8 +301,26 @@ An expired domain takes the whole product offline and sign-in emails with it.
 4. While there, check the nameservers are still the two Cloudflare gave you, and leave them alone. Do not add DNS records there; it has no effect once the nameservers point to Cloudflare.
 5. In **Cloudflare**, the domain's status is **Active**.
 
+## Plans, quotas and when to upgrade
+
+Decided 2026-11-27. The beta runs on the Free plans, and each upgrade has a trigger so it is never a surprise or a guess.
+
+**Supabase: Free now, Pro at the first of these:**
+
+1. **100 active users.** Read it as **Active members** at `/admin/numbers` with the range set to the last seven days (distinct members active on at least one of those days; admins and managers are not counted).
+2. **Egress or storage passes about 60% of the Free quota.** Open Supabase, **Settings, Usage** (organisation or project usage, whichever your dashboard shows) and read the meters for egress and storage against the quota printed next to each. The quotas are Supabase's to change, so this runbook does not copy the numbers.
+
+Whichever comes first. **Check Usage every week**, in the calendar, on the same day. Sixty percent leaves room to react: egress is what grows when people stream, and an upgrade should happen before the meter is full, not after a member sees an error.
+
+**Resend: Free (100 emails a day) for the beta.** With the Free plan:
+
+- **Joins per day = 50** at `/admin/limits` (admin only). A join sends at least one email, and a returning member's sign-in sends another, so 50 joins a day keeps the total inside 100.
+- **Supabase Auth, Rate Limits, "Rate limit for sending emails" = 60 an hour** (step 7.6). The other Auth rate limits stay at their defaults.
+- **Moving Resend to a paid plan and raising joins per day happen together.** The two numbers are one decision: change both in the same sitting, and the Auth email limit with them.
+
 ## 14. After launch
 
+- **Weekly:** Supabase **Settings, Usage** (see above), and Resend's daily email count against 100.
 - The 12-month deletion of old plays, taps and events is a manual query, docs/queries/delete-old-rows.sql. Nothing is old enough for a year.
 - The sign-in attempt counters are cleaned nightly once 0032's job is applied (check with `select jobname, schedule from cron.job;` in the SQL editor).
 - Anything that goes wrong in a migration after launch is fixed with a NEW numbered file, never by editing an applied one.

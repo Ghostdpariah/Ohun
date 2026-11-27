@@ -1,20 +1,30 @@
--- ONE-OFF RESET OF THE DEVELOPMENT DATABASE, BEFORE THE STUDENT TEST
+-- ONE-OFF RESET, BEFORE THE FIRST REAL MEMBERS JOIN
 --
--- NOT RUN. Written 2026-11-16 to be READ, then run by hand in the Supabase SQL
--- editor of the DEVELOPMENT project. Nothing in this file has been run against
--- any database: it was checked by reading it against the migrations only (the
--- list of what it touches is at the bottom of this comment).
+-- NOT RUN ON PRODUCTION. Written 2026-11-16, updated 2026-11-27 for migrations
+-- 0035 to 0038, and run on the LOCAL Supabase (Supabase CLI + Docker) against
+-- fixture accounts, where it did what this header says, twice in a row, and
+-- aborted with nothing changed on a wrong admin address, on more than 200
+-- accounts and on an admin address whose profile is not an admin. NOT exercised
+-- locally: the storage foreign-key check (the local database has no such key, so
+-- Part 1 row 53 reads "none"). It is to be READ by you and then run by hand in the
+-- Supabase SQL editor of the project, and not before you have reviewed it.
 --
--- DEVELOPMENT ONLY. It deletes every account but one. It refuses to run if the
--- project holds more than 200 accounts, as a guard against the wrong project, but
--- that is a seatbelt and not a substitute for checking the project name in the
--- dashboard before you press Run.
+-- THE PROJECT IS PRODUCTION (decided 2026-11-27: there is one Supabase project).
+-- This file deletes every account but one. It is meant for the test data that
+-- accumulated while the project was called the development project, and it can
+-- only ever be run BEFORE real members join. Once they have, it deletes them. The
+-- guard below (more than 200 accounts) is a seatbelt against the wrong project and
+-- against a very late run; it does NOT notice 50 real members. The check that
+-- matters is yours: look at Part 1, and at the project name in the dashboard,
+-- before you press Run on Part 2.
 --
 -- WHAT IT KEEPS
 --   * The auth user and the profile of the admin address below, with is_admin and
 --     is_manager exactly as they are (the only admin left).
 --   * app_settings (the limits, the sign-ups switch, the terms version), the
 --     cron job, every table, function, policy, grant and storage bucket.
+--   * private.notify_key (0035): the hash of NOTIFY_RECIPIENTS_KEY. It is the
+--     server's key, not a person's data, and it is never touched.
 --   * Campaign referral links, and the admin's own member link. Their counts are
 --     worked out from profiles.referred_by_link, so they fall to zero by
 --     themselves once their joiners are gone.
@@ -26,6 +36,11 @@
 --     rows, the artist row (and with it every track), saves, follows, plays, taps,
 --     events, match offers and decisions, blocks, reports, takedowns and the
 --     suspension history, artist applications.
+--   * For the kept admin, since 0035 and 0037: their rows in notification_opt_outs
+--     (their emails switch goes back to the default, ON), private.oau_pending (a
+--     code that was waiting) and private.oau_verified_emails (the student email they
+--     verified, which becomes free to verify again). Every other account's rows in
+--     the three tables go with the cascade.
 --   * Legacy invite codes, and the rate-limit rows (signup_attempts).
 --   * Member and artist referral links of everybody else (an ON DELETE SET NULL
 --     leaves them behind as owner-less links that would still take joins) and the
@@ -35,7 +50,10 @@
 --   display_name_set = false (so the name step appears), genres and intents empty,
 --   the consent columns cleared (so /accept-terms asks again), and the handles,
 --   legacy photo_url, age confirmation, referred_by_link, invited_by and
---   suspended_at cleared. display_name is deliberately NOT written: the trigger
+--   suspended_at cleared. Since 0037 also course, level, music_skills ('{}'),
+--   prompt_key, prompt_answer and oau_verified_at (so the About-you screen and the
+--   verification flow start from nothing). is_admin and is_manager are left exactly
+--   as they are. display_name is deliberately NOT written: the trigger
 --   profiles_display_name_set_trg (0007) sets display_name_set back to true on any
 --   UPDATE that names the display_name column. The old name stays in the column
 --   and is never shown while the flag is false.
@@ -44,7 +62,7 @@
 --   The editor shows the result of the LAST statement only, so each part is a
 --   separate run: select the part (or paste it into a new tab) and run it.
 --     PART 1  read only. Counts what will go. Check the first rows: the project
---             is the development one, and exactly one account matches the admin.
+--             is the one you mean to reset, and exactly one account matches the admin.
 --     PART 2  the reset, in ONE transaction. It raises, and nothing changes, if
 --             the admin address is not found exactly once, if that account is not
 --             an admin, if there are more than 200 accounts, or if storage has
@@ -56,7 +74,7 @@
 --             profile.
 --   Then EMPTY THE STORAGE BUCKETS (instructions at the bottom of the file).
 --   Deleting is not undoable. There is no backup taken here: if there is anything
---   in the development project you want, export it first.
+--   in the project you want, export it first.
 --
 -- CHANGING THE ADDRESS
 --   It appears in PART 1 and PART 2 (and nowhere else). Change both together.
@@ -91,7 +109,13 @@
 --          -> public.blocks.blocker_id, blocked_id      CASCADE    (0029)
 --          -> public.suspensions.member_id              CASCADE    (0030)
 --          -> public.suspensions.suspended_by, lifted_by     SET NULL (0030)
---          -> public.reports.reporter_id, subject_id    CASCADE    (0030)
+--          -> public.reports.subject_id                 CASCADE    (0030)
+--          -> public.reports.reporter_id                SET NULL   (0036; it was CASCADE
+--               in 0030. All reports are deleted explicitly below either way)
+--          -> public.notification_opt_outs.user_id      CASCADE    (0035)
+--          -> public.notification_opt_outs.set_by       SET NULL   (0035)
+--          -> private.oau_pending.user_id               CASCADE    (0037)
+--          -> private.oau_verified_emails.user_id       CASCADE    (0037)
 --          -> public.reports.closed_by                  SET NULL   (0030)
 --          -> public.takedowns.owner_id                 CASCADE    (0030)
 --          -> public.takedowns.taken_down_by, reversed_by    SET NULL (0030)
@@ -101,26 +125,32 @@
 --   is never touched). Supabase's own auth.* tables (identities, sessions, refresh
 --   tokens) cascade from auth.users themselves.
 --
--- TABLES TOUCHED (public, 21 of them exist; app_settings is the one left alone)
+-- TABLES TOUCHED (public, 22 of them exist; app_settings is the one left alone)
 --   auth.users, profiles, invites, signup_attempts, artists, tracks, track_plays,
 --   saved_tracks, artist_follows, pinned_songs, profile_photos, artist_applications,
 --   ambient_taps, match_offers, match_decisions, blocks, app_events, suspensions,
---   reports, takedowns, referral_links (member and artist rows only).
+--   reports, takedowns, notification_opt_outs, referral_links (member and artist rows
+--   only), and in the private schema oau_pending and oau_verified_emails.
+--   private.notify_key is read in Parts 1 and 3 and never written.
 --
 -- COLUMNS USED (and the migration that makes each)
 --   auth.users: id, email.
 --   profiles: id, is_admin (0001), is_manager (0016), display_name_set (0007),
 --     genres, intents (0006), terms_accepted_at, terms_version, age_confirmed_at,
 --     referred_by_link (0016), invited_by, photo_url (0001), whatsapp, instagram
---     (0027), suspended_at (0030).
+--     (0027), suspended_at (0030), course, level, music_skills, prompt_key,
+--     prompt_answer, oau_verified_at (0037).
 --   referral_links: kind, owner_id (0016).
+--   notification_opt_outs, private.oau_pending, private.oau_verified_emails and
+--     private.notify_key are only counted or emptied, so no column of them is used.
 --   Every other table is only counted and emptied, so no column of it is used.
 
 -- ===========================================================================
 -- PART 1 of 3: PREVIEW. Read only.
 --
 -- Check, before going on:
---   * "database" is the development project.
+--   * the project name at the top of the dashboard is the one you mean to reset (this
+--     is the PRODUCTION project: see the warning at the top of the file).
 --   * "accounts matching the admin address" is 1, the profile exists, and it is
 --     an admin.
 --   * Anything under "delete" you did not expect.
@@ -137,7 +167,7 @@ select n, section, item, rows_now, plan
 from (
   select 1 as n, 'check'::text as section, 'database'::text as item,
          current_database()::text as rows_now,
-         'must be the DEVELOPMENT project'::text as plan
+         'always "postgres": check the project NAME in the dashboard instead'::text as plan
   union all
   select 2, 'keep', 'accounts matching the admin address',
          (select count(*) from keep)::text, 'must be 1'
@@ -176,6 +206,28 @@ from (
          (select count(*) from public.profiles p
            where p.id not in (select id from keep))::text,
          'cascades from auth.users'
+
+  union all
+  select 12, 'delete', 'public.notification_opt_outs (0035)',
+         (select count(*) from public.notification_opt_outs)::text,
+         'all rows: the kept admin''s email switch goes back to the default, ON'
+  union all
+  select 13, 'delete', 'private.oau_pending (0037)',
+         (select count(*) from private.oau_pending)::text,
+         'all rows (pending verification codes)'
+  union all
+  select 14, 'delete', 'private.oau_verified_emails (0037)',
+         (select count(*) from private.oau_verified_emails)::text,
+         'all rows: every student email is free to verify again'
+  union all
+  select 15, 'delete', 'the kept admin: About-you fields and OAU verification set',
+         (select count(*) from public.profiles p
+           where p.id in (select id from keep)
+             and (p.course is not null or p.level is not null
+                  or cardinality(p.music_skills) > 0
+                  or p.prompt_key is not null or p.prompt_answer is not null
+                  or p.oau_verified_at is not null))::text,
+         'cleared: course, level, music_skills, prompt_key, prompt_answer, oau_verified_at'
 
   union all select 20, 'delete', 'public.takedowns',
          (select count(*) from public.takedowns)::text, 'all rows'
@@ -245,6 +297,10 @@ from (
          (select count(*) from cron.job
            where jobname = 'cleanup-rate-limit')::text,
          'untouched. If cron.job does not exist, delete this row to run Part 1'
+  union all
+  select 45, 'keep', 'private.notify_key (0035)',
+         (select count(*) from private.notify_key)::text,
+         'untouched: the hash of NOTIFY_RECIPIENTS_KEY. 1 means the key is set'
 
   union all
   select 50, 'storage', 'files in the avatars bucket',
@@ -312,7 +368,7 @@ begin
   select count(*) into v_accounts from auth.users;
 
   if v_accounts > 200 then
-    raise exception 'RESET ABORTED: % accounts in auth.users. A development project should have far fewer; this may be the wrong project. Nothing was changed.', v_accounts;
+    raise exception 'RESET ABORTED: % accounts in auth.users. Real members may have joined, and this script is only for BEFORE they do (or it is the wrong project). Nothing was changed.', v_accounts;
   end if;
 
   -- Older Supabase projects have a foreign key from storage.objects.owner to
@@ -359,6 +415,13 @@ delete from public.artists;
 delete from public.artist_applications;
 delete from public.invites;
 delete from public.signup_attempts;
+-- 0035 and 0037. Every other account's rows went with the cascade, so what is left is
+-- the kept admin's: their email switch (an opt-out row means "no emails"; no row means
+-- they get them), a pending verification code, and the student email they verified.
+-- private.notify_key is NOT here: it is the server's key hash and is never reset.
+delete from public.notification_opt_outs;
+delete from private.oau_pending;
+delete from private.oau_verified_emails;
 
 -- 3. Member and artist links. A link survives the death of its owner (ON DELETE
 --    SET NULL, 0016), so the dead members' links are still here, owner-less and
@@ -385,7 +448,16 @@ update public.profiles p
        whatsapp          = null,
        instagram         = null,
        photo_url         = null,
-       suspended_at      = null
+       suspended_at      = null,
+       -- 0037: the About-you fields, and the OAU verification (which only
+       -- verify_oau_code() writes; the owner can clear it). The prompt pair is
+       -- cleared together, as profiles_prompt_pair requires.
+       course            = null,
+       level             = null,
+       music_skills      = '{}'::text[],
+       prompt_key        = null,
+       prompt_answer     = null,
+       oau_verified_at   = null
  where p.id in (select id from _keep);
 
 -- Prove the result before it is kept. Any failure here undoes everything above.
@@ -396,6 +468,7 @@ declare
   v_admins integer;
   v_fresh integer;
   v_roles integer;
+  v_leftover integer;
 begin
   select count(*) into v_accounts from auth.users;
   select count(*) into v_profiles from public.profiles;
@@ -428,10 +501,26 @@ begin
      and p.terms_accepted_at is null
      and p.terms_version is null
      and p.genres = '{}'::text[]
-     and p.intents = '{}'::text[];
+     and p.intents = '{}'::text[]
+     and p.course is null
+     and p.level is null
+     and p.music_skills = '{}'::text[]
+     and p.prompt_key is null
+     and p.prompt_answer is null
+     and p.oau_verified_at is null;
 
   if v_fresh <> 1 then
     raise exception 'RESET ABORTED: the admin profile did not end up in the fresh-tester state. Nothing was changed.';
+  end if;
+
+  -- The three 0035 and 0037 tables are empty.
+  select (select count(*) from public.notification_opt_outs)
+       + (select count(*) from private.oau_pending)
+       + (select count(*) from private.oau_verified_emails)
+    into v_leftover;
+
+  if v_leftover <> 0 then
+    raise exception 'RESET ABORTED: % rows would be left in notification_opt_outs, oau_pending and oau_verified_emails (expected 0). Nothing was changed.', v_leftover;
   end if;
 end
 $$;
@@ -470,6 +559,13 @@ from (
   union all select 7, 'admin: genres or intents not empty',
          (select count(*) from public.profiles
            where cardinality(genres) > 0 or cardinality(intents) > 0)::text, '0'
+  union all select 8, 'admin: any About-you field set (course, level, skills, prompt)',
+         (select count(*) from public.profiles
+           where course is not null or level is not null
+              or cardinality(music_skills) > 0
+              or prompt_key is not null or prompt_answer is not null)::text, '0'
+  union all select 9, 'admin: OAU verified (oau_verified_at not null)',
+         (select count(*) from public.profiles where oau_verified_at is not null)::text, '0'
 
   union all select 10, 'public.takedowns', (select count(*) from public.takedowns)::text, '0'
   union all select 11, 'public.reports', (select count(*) from public.reports)::text, '0'
@@ -489,6 +585,11 @@ from (
   union all select 25, 'public.artist_applications', (select count(*) from public.artist_applications)::text, '0'
   union all select 26, 'public.invites', (select count(*) from public.invites)::text, '0'
   union all select 27, 'public.signup_attempts', (select count(*) from public.signup_attempts)::text, '0'
+  union all select 28, 'public.notification_opt_outs', (select count(*) from public.notification_opt_outs)::text, '0'
+  union all select 29, 'private.oau_pending', (select count(*) from private.oau_pending)::text, '0'
+  union all select 35, 'private.oau_verified_emails', (select count(*) from private.oau_verified_emails)::text, '0'
+  union all select 36, 'private.notify_key (untouched)', (select count(*) from private.notify_key)::text,
+         'unchanged from Part 1 (1 means the key is set)'
 
   union all select 30, 'referral_links: artist links',
          (select count(*) from public.referral_links where kind = 'artist')::text, '0'
@@ -523,7 +624,7 @@ order by n;
 -- the buckets, their limits and their policies come from migrations 0010 and
 -- 0013 and the app expects them to exist.
 --
---   1. Open https://supabase.com/dashboard and open the DEVELOPMENT project.
+--   1. Open https://supabase.com/dashboard and open the project (PRODUCTION).
 --      Check the project name at the top left before touching anything.
 --   2. In the left sidebar click  Storage.  The list of buckets appears.
 --   3. For each of  avatars,  audio  and  covers:
