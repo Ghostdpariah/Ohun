@@ -110,6 +110,30 @@ The order:
 
 Then **0032 and any later file, only if it has been reviewed and applied to development first.** At the time of writing 0032 is applied to development only and passes its tests there (test 19, and test 07 re-run). Deploy the app commit that stops selecting `profiles.photo_path` and `photo_visibility` (321238c) BEFORE applying it to production, or every page that reads a profile fails.
 
+**Where the later files stand (2026-11-27).** 0032 to 0038 are all applied to the **development** project only. None of them is applied to production. When their turn comes, apply them in numeric order, each in its own new tab, each after review:
+
+```
+0032_cleanup_and_cron            0036_export_and_delete_account
+0033_song_search_bucket          0037_oau_verification_and_about_you
+0034_delete_campaign_link        0038_report_bucket_and_beta_numbers
+0035_notification_recipients
+```
+
+0038 specifically (applied to development 2026-11-27; test 25 passes there, and tests 11, 20 and 24 were re-run after it and pass):
+
+- It must come **after 0037**. It is wrapped in `begin;` and `commit;`, re-creates `check_rate_limit()` with the nine-bucket list (the eight from 0037 plus `report`) and re-creates the CHECK `signup_attempts_bucket_known` (looked up in the catalog, dropped and re-added). Running 0037 after it would put the eight-bucket list back and the report limit would stop working.
+- It adds the function `beta_numbers(date, date)` for managers and admins, and the error code P0076 `invalid_range`. It adds no table and no column, so `npm run check:schema` is unchanged by it.
+- It needs no new environment variable and no dashboard step.
+- The app works without it: reports are simply not limited (the limiter logs the refused bucket and lets the report through), and /admin/numbers says it is not set up yet. So there is no deploy-order trap in either direction.
+- To check it landed, in the production SQL editor (both only read):
+
+```sql
+select pg_get_constraintdef(oid) from pg_constraint where conname = 'signup_attempts_bucket_known';
+select to_regprocedure('public.beta_numbers(date, date)');
+```
+
+The first must list `report` among nine names; the second must return `beta_numbers(date,date)`.
+
 Do **not** run the pgTAP test files on production. They create fixture members and tracks; they are for development.
 
 ## 4. Seed, then check the database matches the code

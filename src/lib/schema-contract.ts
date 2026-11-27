@@ -16,6 +16,14 @@
  * editor. The chart tables are the existing `tracks` and `artists`, read for
  * the ids weekly_chart() (0031) returns, so 0031 adds no column to this file.
  *
+ * 0038 (applied to the DEVELOPMENT database, 2026-11-27) adds no table and no column
+ * either, so it adds nothing here. beta_numbers(date, date) is an RPC: it reads
+ * profiles, track_plays, app_events, match_decisions, ambient_taps, artist_applications,
+ * tracks and reports INSIDE the function, and the app only ever sees its one row of
+ * totals (src/lib/admin/numbers.ts). The `report` rate-limit bucket is an argument to
+ * check_rate_limit(), not a column. This file lists columns only: check:schema compares
+ * it to information_schema.columns, so a function or a bucket has no entry to make.
+ *
  * Adding a column here without adding it in a migration makes check:schema
  * fail. Adding it in a migration without listing it here is allowed but
  * pointless — nothing would read it.
