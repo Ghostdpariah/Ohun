@@ -102,7 +102,7 @@ export function LinksView({
               placeholder={
                 kind === "artist" ? "Search by slug or name" : "Search by slug"
               }
-              className="h-11 min-w-0 flex-1 rounded-input border-2 border-border bg-surface-1 px-3 text-sm font-bold text-text outline-none transition-colors placeholder:font-medium placeholder:text-muted focus-visible:border-accent-text"
+              className="h-11 min-w-0 flex-1 rounded-input border-2 border-border bg-surface-1 px-3 text-base font-bold text-text outline-none transition-colors placeholder:font-medium placeholder:text-muted focus-visible:border-accent-text"
             />
             <button
               type="submit"

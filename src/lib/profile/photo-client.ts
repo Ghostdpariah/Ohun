@@ -2,13 +2,20 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { AVATAR_BUCKET, avatarPath } from "@/lib/profile/photo-shared";
+import {
+  drawSquare,
+  encodeWebp,
+  openImage,
+  reportNoCanvas,
+} from "@/lib/images/webp";
 
 /**
  * Browser-side photo preparation and upload.
  *
  * Everything here runs in the person's browser, on their file, before anything
  * touches the network: a 15 MB guard, a centre crop, a 512 px resize, and a
- * WebP encode. The upload goes straight to storage with the member's own
+ * WebP encode (src/lib/images/webp.ts, which says why that is not as simple as
+ * canvas.toBlob). The upload goes straight to storage with the member's own
  * session, so the bytes never pass through the app server.
  *
  * The 1 MB bucket limit is not the same check. This one refuses a huge source
@@ -21,8 +28,13 @@ export const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 export const AVATAR_EDGE = 512;
 export const AVATAR_QUALITY = 0.85;
 
-export const BROWSER_CANNOT_PREPARE =
-  "Your browser cannot prepare photos. Use Chrome.";
+/**
+ * What a person sees when the photo is fine but the phone could not turn it into the
+ * format the app stores. Never "use another browser": on an iPhone every browser is
+ * Safari underneath, so that advice cannot be followed.
+ */
+export const PHOTO_PREPARE_FAILED =
+  "We couldn't prepare that photo on this device. Try a different photo.";
 
 export type PreparedPhoto =
   | { ok: true; blob: Blob }
@@ -31,10 +43,8 @@ export type PreparedPhoto =
 /**
  * Centre-crops to a square, resizes to 512, encodes WebP.
  *
- * toBlob() silently falls back to PNG when the browser does not support the
- * requested type — that is the failure this checks for, because a PNG would be
- * refused by the bucket and the person would get a confusing storage error
- * instead of being told their browser cannot do it.
+ * The picture is opened as an <img> (so its rotation tag is applied) and its
+ * temporary URL is kept until the drawing is finished; see src/lib/images/webp.ts.
  */
 export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   if (file.size > MAX_SOURCE_BYTES) {
@@ -44,51 +54,25 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
     };
   }
 
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch {
+  const opened = await openImage(file);
+  if (!opened) {
     return { ok: false, error: "We could not read that file. Try another photo." };
   }
 
-  const edge = Math.min(bitmap.width, bitmap.height);
-  const sx = (bitmap.width - edge) / 2;
-  const sy = (bitmap.height - edge) / 2;
+  try {
+    const canvas = drawSquare(opened.img, AVATAR_EDGE);
+    if (!canvas) {
+      reportNoCanvas("avatar");
+      return { ok: false, error: PHOTO_PREPARE_FAILED };
+    }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = AVATAR_EDGE;
-  canvas.height = AVATAR_EDGE;
+    const encoded = await encodeWebp(canvas, AVATAR_QUALITY, "avatar");
+    if (!encoded.ok) return { ok: false, error: PHOTO_PREPARE_FAILED };
 
-  const context = canvas.getContext("2d");
-  if (!context) {
-    bitmap.close();
-    return { ok: false, error: BROWSER_CANNOT_PREPARE };
+    return { ok: true, blob: encoded.blob };
+  } finally {
+    opened.release();
   }
-
-  context.imageSmoothingQuality = "high";
-  context.drawImage(
-    bitmap,
-    sx,
-    sy,
-    edge,
-    edge,
-    0,
-    0,
-    AVATAR_EDGE,
-    AVATAR_EDGE,
-  );
-  bitmap.close();
-
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, "image/webp", AVATAR_QUALITY);
-  });
-
-  // The type check is the point, not a formality: see the note above.
-  if (!blob || blob.type !== "image/webp") {
-    return { ok: false, error: BROWSER_CANNOT_PREPARE };
-  }
-
-  return { ok: true, blob };
 }
 
 export type UploadedPhoto =

@@ -52,7 +52,7 @@ export function photoErrorMessage(code: string | null | undefined): string {
     case "P0015":
       return "That photo is too large. Try a smaller one.";
     case "P0016":
-      return "That file is not a WebP. Use Chrome if this keeps happening.";
+      return "That photo was not saved in the right format. Try a different photo.";
     case "P0035":
       return "That is not one of your six photo slots.";
     case "P0036":

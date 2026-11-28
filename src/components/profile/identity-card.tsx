@@ -68,7 +68,7 @@ export function IdentityCard({
               defaultValue={displayName}
               maxLength={MAX_DISPLAY_NAME}
               autoComplete="nickname"
-              className="h-11 text-[15px] font-bold"
+              className="h-11 font-bold"
               aria-invalid={state.status === "error" || undefined}
             />
 

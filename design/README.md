@@ -7,6 +7,7 @@ These HTML files are **visual references**, not code to ship. Open any file in a
 - **Accent fill vs accent text are different tokens.** Gold (`--accent-fill`) is only a background on light surfaces, always with `--on-accent` text. In light mode, accent text and icons use `--accent-text` (blue), because gold text on white is unreadable. In dark mode both are gold.
 - Font: Plus Jakarta Sans (400, 500, 700, 800).
 - Minimum touch target 44 px. Chips 40 px high. Primary buttons 48 to 56 px high.
+- **Text fields are 16 px or larger** (`text-base`), inputs, textareas and selects alike. iOS Safari zooms the whole page in when a smaller one takes focus and does not zoom back out. `npm run check:phone` fails the build on it.
 - The "OAU" label is plain text in a gold pill. Do not use any official OAU logo or crest.
 - Cover art and profile photos in the references are placeholders. Show the person's initial when there is no photo.
 

@@ -291,7 +291,7 @@ export function ReportSheet({
               maxLength={REPORT_DETAILS_MAX}
               onChange={(event) => setDetails(event.target.value)}
               aria-describedby={hintId}
-              className="mt-2 block h-[84px] w-full resize-none rounded-[14px] border-2 border-border bg-bg px-3.5 py-3 text-[15px] leading-[1.4] text-text"
+              className="mt-2 block h-[84px] w-full resize-none rounded-[14px] border-2 border-border bg-bg px-3.5 py-3 text-base leading-[1.4] text-text"
             />
             <div
               id={hintId}

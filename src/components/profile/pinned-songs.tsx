@@ -181,7 +181,7 @@ function SongForm({
         defaultValue={initial?.title}
         placeholder="Song title"
         maxLength={MAX_SONG_FIELD}
-        className="h-11 text-[15px] font-bold"
+        className="h-11 font-bold"
       />
 
       <label htmlFor={`song-artist-${suffix}`} className="sr-only">
@@ -193,7 +193,7 @@ function SongForm({
         defaultValue={initial?.artist}
         placeholder="Artist"
         maxLength={MAX_SONG_FIELD}
-        className="mt-2 h-11 text-[15px]"
+        className="mt-2 h-11"
       />
 
       {error ? (

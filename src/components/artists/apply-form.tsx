@@ -48,7 +48,7 @@ export function ApplyForm({ again = false }: { again?: boolean }) {
         autoComplete="off"
         aria-invalid={error?.field === "name" || undefined}
         aria-describedby={error ? "apply-error" : undefined}
-        className="mt-2 text-[15px] font-bold"
+        className="mt-2 font-bold"
       />
 
       <label className="mt-4 flex items-start gap-3 py-2">

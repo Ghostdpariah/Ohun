@@ -9,7 +9,7 @@ There is one Supabase project and it is production. Nothing is rehearsed on it. 
 3. **Apply and test it LOCALLY:** `supabase db reset` (every migration, in order, on a clean database), then `npm run test:db` (every file, not only the new one: a migration that re-creates a shared function can break an older file). A migration that fails locally is fixed in a NEW file if the old one is already applied to production, and rewritten in place only if it has never been applied anywhere.
 4. Show it. The user reviews it, and sends it to an independent reviewer, and returns with changes. Do not write dependent app code until it is approved (you may write independent code meanwhile).
 5. **Only then** the user applies it to production in the Supabase SQL editor, then checks grants and runs `npm run check:schema`. `src/lib/schema-contract.ts` changes only after the user confirms it is applied.
-6. App code, then `npx tsc --noEmit` and `npm run build`. Then the user tests in the browser.
+6. App code, then `npx tsc --noEmit` and `npm run build` (which first runs `npm run check:phone`, the four things that break on an iPhone: docs/SECURITY.md lesson 12). Then the user tests in the browser. Anything that touches a photo, a file, audio, a keyboard or a gesture is tested on `npm run build` + `next start` and written in docs/STATUS.md as "NOT yet seen on an iPhone" until it has been.
 7. The user commits (plain straight quotes) after `git status --short` shows no .env* file.
 
 ## Local database (Supabase CLI + Docker)

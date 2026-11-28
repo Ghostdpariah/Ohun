@@ -140,7 +140,7 @@ export function ReportProblemRow() {
               required
               rows={6}
               onChange={(event) => setText(event.target.value)}
-              className="mt-2 block h-36 w-full resize-none rounded-[14px] border-2 border-border bg-bg px-3.5 py-3 text-[15px] leading-[1.4] text-text"
+              className="mt-2 block h-36 w-full resize-none rounded-[14px] border-2 border-border bg-bg px-3.5 py-3 text-base leading-[1.4] text-text"
             />
             <p className="mt-1.5 text-right text-xs text-muted">
               {text.length}/{PROBLEM_MAX}

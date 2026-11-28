@@ -309,6 +309,15 @@ function rewriteTo(
   url.pathname = pathname;
   url.search = "";
 
+  // A Server Action that is rewritten would be answered with a whole page, which the
+  // client cannot read as an action's result ("An unexpected response was received
+  // from the server."). It is told to go to that page instead, the same answer
+  // redirectTo gives. The two places that rewrite are the database being unreachable
+  // (/unavailable) and an admin path with no business being asked for (the 404).
+  if (request.headers.has("next-action")) {
+    return actionRedirectTo(response, `${url.pathname}${url.search}`);
+  }
+
   const rewrite = NextResponse.rewrite(url);
 
   response.cookies.getAll().forEach((cookie) => rewrite.cookies.set(cookie));
@@ -358,18 +367,7 @@ function redirectTo(
   // The URL is built from searchParams above, so it holds no raw ";" (the header
   // is split on it).
   if (request.headers.has("next-action")) {
-    const actionRedirect = new NextResponse(null, {
-      status: 200,
-      headers: {
-        "content-type": "text/plain",
-        "cache-control": "no-store",
-        "x-action-redirect": `${url.pathname}${url.search};replace`,
-      },
-    });
-
-    response.cookies.getAll().forEach((cookie) => actionRedirect.cookies.set(cookie));
-
-    return actionRedirect;
+    return actionRedirectTo(response, `${url.pathname}${url.search}`);
   }
 
   // A form posted without JavaScript is a Server Action too (no next-action
@@ -383,6 +381,26 @@ function redirectTo(
   response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
 
   return redirect;
+}
+
+/**
+ * The answer a Server Action's fetch() understands when the person has to go somewhere
+ * else: HTTP 200 with `x-action-redirect: <location>;replace`, not an HTTP redirect.
+ * See redirectTo for why. Keeps the refreshed auth cookies, like every answer here.
+ */
+function actionRedirectTo(response: NextResponse, location: string): NextResponse {
+  const answer = new NextResponse(null, {
+    status: 200,
+    headers: {
+      "content-type": "text/plain",
+      "cache-control": "no-store",
+      "x-action-redirect": `${location};replace`,
+    },
+  });
+
+  response.cookies.getAll().forEach((cookie) => answer.cookies.set(cookie));
+
+  return answer;
 }
 
 export const config = {

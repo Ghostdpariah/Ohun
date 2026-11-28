@@ -234,7 +234,7 @@ export function LinkRow({
             defaultValue={link.max_joins}
             aria-invalid={capInvalid || undefined}
             aria-describedby={capInvalid ? `cap-${link.id}-error` : undefined}
-            className="h-11 w-full rounded-input border-2 border-border bg-surface-1 px-3 text-sm font-bold text-text outline-none transition-colors focus-visible:border-accent-text aria-invalid:border-danger"
+            className="h-11 w-full rounded-input border-2 border-border bg-surface-1 px-3 text-base font-bold text-text outline-none transition-colors focus-visible:border-accent-text aria-invalid:border-danger"
           />
         </div>
 

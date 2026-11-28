@@ -4,13 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/check-phone-rules.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "check:phone": "node scripts/check-phone-rules.mjs",
     "check:schema": "node --experimental-strip-types scripts/check-schema.mjs",
     "test:db": "bash scripts/test-db.sh"
   },
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "@radix-ui/react-label": "^2.1.17",
     "@radix-ui/react-slot": "^1.5.0",
     "@sentry/nextjs": "^11.12.0",

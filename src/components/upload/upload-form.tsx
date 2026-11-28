@@ -150,7 +150,7 @@ export function UploadForm({ userId, artistName }: UploadFormProps) {
           required
           disabled={isUploading}
           placeholder="e.g. Midnight at Moremi"
-          className="h-[var(--h-input)] w-full rounded-input border border-border bg-surface-1 px-4 text-[15px] text-text placeholder:text-muted focus:border-accent-text focus:outline-none"
+          className="h-[var(--h-input)] w-full rounded-input border border-border bg-surface-1 px-4 text-base text-text placeholder:text-muted focus:border-accent-text focus:outline-none"
         />
         <p className="mt-1 text-[12px] text-muted">
           {title.length}/{MAX_TRACK_TITLE} characters
@@ -171,7 +171,7 @@ export function UploadForm({ userId, artistName }: UploadFormProps) {
           onChange={(e) => setGenre(e.target.value)}
           required
           disabled={isUploading}
-          className="h-[var(--h-input)] w-full rounded-input border border-border bg-surface-1 px-4 text-[15px] text-text focus:border-accent-text focus:outline-none"
+          className="h-[var(--h-input)] w-full rounded-input border border-border bg-surface-1 px-4 text-base text-text focus:border-accent-text focus:outline-none"
         >
           <option value="" disabled>
             Pick a genre

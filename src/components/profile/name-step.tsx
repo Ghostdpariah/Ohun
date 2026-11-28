@@ -44,7 +44,7 @@ export function NameStep() {
           autoFocus
           aria-invalid={state.status === "error" || undefined}
           aria-describedby={state.status === "error" ? "name-error" : undefined}
-          className="text-[15px] font-bold"
+          className="font-bold"
         />
 
         {state.status === "error" ? (

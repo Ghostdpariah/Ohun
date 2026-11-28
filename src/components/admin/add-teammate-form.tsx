@@ -47,7 +47,6 @@ export function AddTeammateForm() {
           maxLength={254}
           autoComplete="off"
           aria-invalid={state.status === "error" || undefined}
-          className="text-[15px]"
         />
 
         <div className="mt-3 flex gap-2">

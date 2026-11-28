@@ -458,7 +458,7 @@ export function SongSearch({
         autoComplete="off"
         maxLength={SEARCH_MAX_CHARS}
         disabled={disabled}
-        className="h-11 text-[15px]"
+        className="h-11"
       />
 
       {status === "searching" ? (
