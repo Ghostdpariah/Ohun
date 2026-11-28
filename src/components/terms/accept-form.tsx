@@ -136,13 +136,24 @@ export function AcceptForm({
         reason=terms so the sign-out route does not greet a member with "you
         need an invite", which is the banner it shows by default and which is
         true for the case it was written for, not for this one.
+
+        A PLAIN <a>, NOT <Link>, AND THAT IS LOAD-BEARING. /auth/sign-out is a
+        GET that signs the person out. A production build prefetches every
+        <Link> that scrolls into view, a prefetch is a real GET to the route
+        handler, and so this page signed the member out about a second after it
+        rendered: the form's POST then had no session, the proxy redirected it
+        to /signup, and the client showed "An unexpected response was received
+        from the server" with consent unsaved. `next dev` never prefetches, which
+        is why it only ever failed on the deployed site. An <a> is not prefetched.
+        (The route also refuses prefetch requests now, as a second lock.)
       */}
-      <Link
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+      <a
         href="/auth/sign-out?reason=terms"
         className="mt-3 flex h-11 w-full items-center justify-center text-sm font-bold text-muted underline-offset-2 hover:underline"
       >
         Sign out instead
-      </Link>
+      </a>
     </div>
   );
 }

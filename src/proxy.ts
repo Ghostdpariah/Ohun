@@ -313,7 +313,50 @@ function redirectTo(
     url.searchParams.set("next", `${from}${request.nextUrl.search}`);
   }
 
-  const redirect = NextResponse.redirect(url);
+  // A Server Action is a fetch() the Next client makes and then reads the answer
+  // of. An HTTP redirect is the wrong answer to it, in two ways, and the right
+  // one is below.
+  //
+  //   * A 307 keeps the method, and fetch() follows it by itself: the POST is
+  //     re-sent to /signup, which answers with a page. The client wants an
+  //     action's result (text/x-component) and has been handed HTML, so it throws
+  //     "An unexpected response was received from the server." The person sees
+  //     the app's error page and whatever they were saving is lost, when the
+  //     truth is only "you are signed out". That is what a member whose session
+  //     had ended saw on /accept-terms.
+  //   * Next's own answer to redirect() inside an action is not an HTTP redirect.
+  //     It is a 200 carrying `x-action-redirect: <url>;<push|replace>`, and the
+  //     client navigates. With no Flight data in the body (an empty text/plain
+  //     one, which is what Next sends for a redirect off the site) the client does
+  //     a full page navigation, which is what is wanted here: the sign-in page,
+  //     fresh. Verified against the client in node_modules/next/dist/client/
+  //     components/router-reducer/reducers/server-action-reducer.js (Next 16.4):
+  //     it accepts a non-RSC response only when this header is present.
+  //
+  // `replace`, so Back does not return to a form that can no longer be submitted.
+  // The URL is built from searchParams above, so it holds no raw ";" (the header
+  // is split on it).
+  if (request.headers.has("next-action")) {
+    const actionRedirect = new NextResponse(null, {
+      status: 200,
+      headers: {
+        "content-type": "text/plain",
+        "cache-control": "no-store",
+        "x-action-redirect": `${url.pathname}${url.search};replace`,
+      },
+    });
+
+    response.cookies.getAll().forEach((cookie) => actionRedirect.cookies.set(cookie));
+
+    return actionRedirect;
+  }
+
+  // A form posted without JavaScript is a Server Action too (no next-action
+  // header, the action id rides in the body). The redirect for it has to be a 303,
+  // which makes the browser GET the target; a 307 would POST the form at it.
+  // Everything else keeps the status it always had.
+  const status = request.method === "GET" || request.method === "HEAD" ? 307 : 303;
+  const redirect = NextResponse.redirect(url, status);
 
   // Keep any refreshed auth cookies on the redirect.
   response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));

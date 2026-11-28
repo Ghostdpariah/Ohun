@@ -24,6 +24,20 @@ One-time: Docker Desktop installed. It has to be OPEN and its engine running bef
 - **Stop:** `supabase stop` keeps the local data for next time; `supabase stop --no-backup` throws it away.
 - The local keys it prints are the well-known demo keys of a local stack, not secrets, and the app is not pointed at it (`.env.local` still holds the real project's values and is never read or edited by these steps).
 
+## Running the app against the local database (a real sign-in, a production build)
+For reproducing anything that needs a signed-in member, and anything only a production build does (Link prefetch, how a Server Action response is read). It touches nothing but the local stack and reads no env file you do not name. `next dev` is NOT enough for bugs like the consent-screen one (docs/SECURITY.md lesson 10): it never prefetches.
+
+1. `supabase start`. The local mail inbox (Mailpit) is at http://127.0.0.1:54324. The two sign-in emails are the production ones (`supabase/templates`, wired in config.toml), so the link is the token-hash link /auth/confirm expects.
+2. A port other than 3000 if 3000 is taken (the examples use 3100). The address has to be in `[auth] additional_redirect_urls` in supabase/config.toml as `<address>/auth/confirm`; 3000 and 3100 are. Change the list and run `supabase stop` then `supabase start`.
+3. Run the app with the local values on the command line, after a build (the `NEXT_PUBLIC_` ones are baked in at build time, so pass them to BOTH commands). `ANON_KEY` and `API_URL` come from `supabase status -o env`; they are the local stack's public demo values. Blank the two that would otherwise come from .env.local and reach the real world:
+```bash
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=<ANON_KEY> NEXT_PUBLIC_SITE_URL=http://localhost:3100 RATE_LIMIT_PEPPER=local-pepper-local-pepper-local-pepper NEXT_PUBLIC_SENTRY_DSN= RESEND_API_KEY= npx next build
+```
+   then the same variables with `npx next start -p 3100`. A cleaner way that cannot pick up .env.local at all: copy the source without `.env*` into a scratch folder (`rsync -a --exclude .next --exclude .git --exclude '.env*' --exclude /supabase --exclude /docs ./ <folder>/`, then clone node_modules into it with `cp -Rc`) and run both commands there. That is what the consent-screen reproduction did, and it also keeps this repository's `.next` (which a running `npm run start` may be serving from) untouched.
+4. `node scripts/local-sign-in-link.mjs tester1@student.oauife.edu.ng http://localhost:3100` makes an invite-code member (no consent record, no display name) in the local database and prints their sign-in link. Open it in the browser. The sign-in FORM is skipped on purpose: its Turnstile check cannot pass locally.
+5. If the email in Mailpit is the stock "Your Magic Link" one, Auth started before it could fetch the templates: `docker restart supabase_auth_Campus` and run the script again.
+6. To start over: `supabase db reset`.
+
 ## How the user runs things (give them these exact steps)
 - Apply a migration to PRODUCTION (after it has passed locally and been reviewed): `pbcopy < supabase/migrations/NNNN_name.sql`, open a NEW tab in the Supabase SQL editor, paste, Run. If a dialog warns about destructive operations, continue; if it warns about tables without RLS, choose "Run and enable RLS" only when the file itself enables RLS.
 - Run a test: `npm run test:db -- NN` on the local database (above). **Never in the production SQL editor.** What the files do: every runnable file (01 and 03 to 25) collects its lines in a temp table and ends by raising, which aborts the transaction and prints the whole report as the text of an error; the runner reads that text. Every line of the report should start with `ok`. 01 and 03 used to end with `rollback;`, and the editor then showed only "Success" and hid every result, so they were converted. 02 needs dblink. The leading `begin;` is required for all of them (the runner sends it); 03 in particular uses SET LOCAL ROLE and would pass for the wrong reason without it.

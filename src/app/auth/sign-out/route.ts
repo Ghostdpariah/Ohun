@@ -2,6 +2,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { siteUrl } from "@/lib/env";
 
+function isPrefetch(request: NextRequest): boolean {
+  const headers = request.headers;
+
+  return (
+    headers.get("next-router-prefetch") === "1" ||
+    headers.has("next-router-segment-prefetch") ||
+    /prefetch/i.test(headers.get("purpose") ?? "") ||
+    /prefetch/i.test(headers.get("sec-purpose") ?? "")
+  );
+}
+
 /**
  * Clears the session and returns to /signup with the invite_required message.
  *
@@ -14,6 +25,19 @@ import { siteUrl } from "@/lib/env";
  * Reachable without a session: /auth is in the proxy's public prefixes.
  */
 export async function GET(request: NextRequest) {
+  // A prefetch is not a visit. This GET ends the session on the server for every
+  // device (signOut() is global), so it must never run because something looked
+  // ahead: Next's <Link> prefetch sends next-router-prefetch (and the segment
+  // variant), and browsers that prefetch or prerender a link send Purpose or
+  // Sec-Purpose. Answer those with nothing and leave the session alone. A real
+  // tap sends none of them.
+  if (isPrefetch(request)) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+    });
+  }
+
   const supabase = await createClient();
   await supabase.auth.signOut();
 
