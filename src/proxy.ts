@@ -44,6 +44,27 @@ const ACCEPT_TERMS = "/accept-terms";
 const SUSPENDED = "/suspended";
 
 /**
+ * What a member who has not finished onboarding (no name yet, or no intents yet) can
+ * reach: the screen itself and the one endpoint that screen calls.
+ *
+ * /api/song-search is the pinned-song search's fallback, asked when the browser's own
+ * request to Apple fails (it does on iPhone Safari). It is called FROM the taste step,
+ * where intents are empty by design until Continue (a per-tap write would make the array
+ * non-empty and the screen would vanish mid-choice). Without this entry the two gates
+ * below answered it with a redirect to /profile, the browser read a page where it
+ * expected JSON, and the member saw "Couldn't search just now" with no way to search
+ * at all. Consent and suspension are NOT skipped for it, and the route does its own
+ * session, is_member() and rate-limit checks.
+ *
+ * Add a path here only if the onboarding screen itself calls it.
+ */
+const ONBOARDING_PATHS = ["/profile", "/api/song-search"];
+
+function isOnboardingPath(pathname: string): boolean {
+  return ONBOARDING_PATHS.includes(pathname);
+}
+
+/**
  * /admin is not advertised. Anybody who has no business there (signed out, no
  * profile, suspended) gets the ordinary 404 for it, from here, instead of a
  * redirect that would say "this address exists, sign in" or "you are suspended".
@@ -234,7 +255,7 @@ export async function proxy(request: NextRequest) {
   // Deliberately AFTER consent. Picking a display name is using the service,
   // and nobody should be asked to do that before they have agreed to the terms
   // of using it.
-  if (!profile.display_name_set && pathname !== "/profile") {
+  if (!profile.display_name_set && !isOnboardingPath(pathname)) {
     return redirectTo(request, response, "/profile", pathname, undefined, false);
   }
 
@@ -265,7 +286,7 @@ export async function proxy(request: NextRequest) {
   // intents is `not null default '{}'` (0006), so this is an array, never
   // null. /profile is exempt or it redirects to itself forever.
   // ---------------------------------------------------------------------
-  if (profile.intents.length === 0 && pathname !== "/profile") {
+  if (profile.intents.length === 0 && !isOnboardingPath(pathname)) {
     return redirectTo(request, response, "/profile", pathname, undefined, false);
   }
 
